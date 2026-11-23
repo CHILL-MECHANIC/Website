@@ -3,7 +3,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import jwt from 'jsonwebtoken';
 import axios from 'axios';
 import { BUNDLE_ITEMS, computeBundleSavings } from '../_lib/bundles.js';
-import { FIRST100, couponDiscount, first100Discount, getCoupon, normalizeCoupon } from '../_lib/coupons.js';
+import { FIRST100, couponDiscount, first100Discount, getCoupon, normalizeCoupon, NOT_ON_249_NOTE } from '../_lib/coupons.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -319,7 +319,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const afterBundles = calculatedTotal - bundleDiscount;
     const couponSaving = isFirst100
       ? first100Discount(bookingItems.map((i: any) => i.unit_price), afterBundles)
-      : couponDiscount(body.couponCode, afterBundles);
+      : couponDiscount(body.couponCode, afterBundles, bookingItems.flatMap((i: any) => Array(i.quantity).fill(i.unit_price)));
+    if (coupon && !isFirst100 && couponSaving <= 0) {
+      return res.status(400).json({ success: false, message: NOT_ON_249_NOTE });
+    }
     if (isFirst100) {
       if (paymentMode === 'pay_later') {
         return res.status(400).json({ success: false, message: 'FIRST100 is valid on prepaid orders only.' });

@@ -114,6 +114,39 @@ const createRazorpayInstance = (): Razorpay => {
   });
 };
 
+/**
+ * Asks Razorpay itself whether an order was paid and, if so, marks the payment and its booking paid.
+ * The client's verify call is not enough on its own: Android often kills the app while the customer is
+ * in their UPI app, so the money moves but verify never arrives and the booking stays "pending".
+ * Used by the webhook and by create-order (before charging a booking again). True when the order is paid.
+ */
+export const settleOrderFromRazorpay = async (
+  supabase: SupabaseClient,
+  orderId: string,
+  razorpay: Pick<Razorpay, 'orders'> = createRazorpayInstance()
+): Promise<boolean> => {
+  const { items } = await razorpay.orders.fetchPayments(orderId);
+  const paid = items.find((p) => p.status === 'captured' || p.status === 'authorized');
+  if (!paid) return false;
+
+  await supabase
+    .from('payments')
+    .update({ razorpay_payment_id: paid.id, status: 'paid', paid_at: new Date(Number(paid.created_at) * 1000).toISOString() })
+    .eq('razorpay_order_id', orderId)
+    .in('status', ['created', 'pending', 'failed']);
+  const { data: row } = await supabase.from('payments').select('booking_id').eq('razorpay_order_id', orderId).maybeSingle();
+  if (row?.booking_id) {
+    const { error } = await supabase
+      .from('bookings')
+      .update({ payment_status: 'paid' })
+      .eq('id', row.booking_id)
+      .in('payment_status', ['pending', 'failed']);
+    if (error) throw new Error(`Could not mark booking ${row.booking_id} paid: ${error.message}`);
+  }
+  console.log(`[Payment] Settled ${orderId} from Razorpay (${paid.id})`);
+  return true;
+};
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -125,6 +158,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = req.query.action as string;
 
   try {
+    // ACTION: webhook - called by Razorpay (payment.captured / order.paid), no user token.
+    // The body only supplies the order id; whether it is paid is asked of Razorpay, so a forged call
+    // cannot mark anything paid. A thrown error answers 4xx/5xx and Razorpay retries.
+    if (req.method === 'POST' && action === 'webhook') {
+      const orderId = req.body?.payload?.payment?.entity?.order_id || req.body?.payload?.order?.entity?.id;
+      if (typeof orderId === 'string' && orderId.startsWith('order_')) {
+        await settleOrderFromRazorpay(createSupabaseAdmin(), orderId);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
     // ===== GET ENDPOINTS =====
     if (req.method === 'GET') {
       
@@ -366,6 +410,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (ownBooking.payment_status === 'paid' || ownBooking.status === 'cancelled') {
             return res.status(409).json({ success: false, message: 'This booking cannot be paid for' });
           }
+          // An earlier attempt may have been paid without verify ever arriving. Check before charging again.
+          const { data: earlier } = await createSupabaseAdmin()
+            .from('payments')
+            .select('razorpay_order_id')
+            .eq('booking_id', bookingId)
+            .in('status', ['created', 'pending'])
+            .order('created_at', { ascending: false })
+            .limit(3);
+          for (const p of earlier || []) {
+            if (await settleOrderFromRazorpay(createSupabaseAdmin(), p.razorpay_order_id)) {
+              return res.status(409).json({ success: false, message: 'This booking is already paid.' });
+            }
+          }
           amount = Number(ownBooking.final_amount);
         }
 
@@ -531,12 +588,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // Update booking status if booking_id exists
         if (payment.booking_id) {
-          await supabase
+          const { error: bookingError } = await supabase
             .from('bookings')
             .update({ 
               payment_status: 'paid'
             })
             .eq('id', payment.booking_id);
+          // Was silently ignored before; the payment row is paid, so the webhook / next create-order still settles it.
+          if (bookingError) console.error('[Payment] Booking paid update failed:', payment.booking_id, bookingError.message);
         }
 
         // Send SMS confirmation

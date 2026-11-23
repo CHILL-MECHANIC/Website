@@ -9,8 +9,9 @@ import { useCart } from "@/contexts/CartContext";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Phone, Sparkles, Star } from "lucide-react";
+import { Phone, Star } from "lucide-react";
 import { SiWhatsapp } from "react-icons/si";
+import PromoStrip from "@/components/PromoStrip";
 import TrustBadgeBar from "@/components/TrustBadgeBar";
 import HowItWorks from "@/components/HowItWorks";
 import WhyChooseUs from "@/components/WhyChooseUs";
@@ -199,35 +200,7 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Info Strip */}
-      <section className="bg-[#E53935] text-primary-foreground py-3 overflow-hidden">
-        <div className="relative flex">
-          <div className="flex animate-[scroll_30s_linear_infinite] whitespace-nowrap">
-            <div className="flex items-center gap-8 px-8">
-              <span className="text-sm font-semibold flex items-center gap-2">
-                <Sparkles className="h-4 w-4" />
-                GET 5% OFF ON SERVICE PARTS BOOKED VIA MOBILE APP OR WEBSITE USE CODE - APP5
-              </span>
-            </div>
-          </div>
-          <div className="flex animate-[scroll_30s_linear_infinite] whitespace-nowrap" aria-hidden="true">
-            <div className="flex items-center gap-8 px-8">
-              <span className="text-sm font-semibold flex items-center gap-2">
-                <Sparkles className="h-4 w-4" />
-                GET 5% OFF ON SERVICE PARTS BOOKED VIA MOBILE APP OR WEBSITE USE CODE - APP5
-              </span>
-            </div>
-          </div>
-          <div className="flex animate-[scroll_30s_linear_infinite] whitespace-nowrap" aria-hidden="true">
-            <div className="flex items-center gap-8 px-8">
-              <span className="text-sm font-semibold flex items-center gap-2">
-                <Sparkles className="h-4 w-4" />
-                GET 5% OFF ON SERVICE PARTS BOOKED VIA MOBILE APP OR WEBSITE USE CODE - APP5
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+      <PromoStrip />
 
 
       {/* Trust Badges */}

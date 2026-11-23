@@ -3,6 +3,7 @@ import { Check, Tag, X } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NOT_ON_249_NOTE, getCoupon } from '@/data/coupons';
 
 export default function CouponBox() {
   const { couponCode, applyCoupon, removeCoupon, getCouponDiscount } = useCart();
@@ -25,7 +26,7 @@ export default function CouponBox() {
 
   const submit = (code: string) => {
     if (applyCoupon(code)) { setValue(''); setError(''); }
-    else setError('That code is not valid. Check it and try again.');
+    else setError(getCoupon(code) ? NOT_ON_249_NOTE : 'That code is not valid. Check it and try again.');
   };
 
   return (

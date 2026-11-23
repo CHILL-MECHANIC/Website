@@ -133,14 +133,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const afterBundles = () => getCartSubtotal() - getBundleSavings().reduce((sum, b) => sum + b.amount, 0);
 
-  // Returns false for an unknown code. The server checks the code again when the booking is created.
+  const unitPrices = () => cartItems.flatMap((i) => Array(i.quantity).fill(i.price));
+
+  // Returns false for an unknown code, or one that saves nothing on this cart (CM50/CM100 on only ₹249
+  // services). The server checks the code again when the booking is created.
   const applyCoupon = (code: string) => {
     const c = getCoupon(code);
-    if (c) setCouponCode(c.code);
-    return !!c;
+    const ok = !!c && couponDiscount(c.code, afterBundles(), unitPrices()) > 0;
+    if (ok) setCouponCode(c.code);
+    return ok;
   };
   const removeCoupon = () => setCouponCode('');
-  const getCouponDiscount = () => couponDiscount(couponCode, afterBundles());
+  const getCouponDiscount = () => couponDiscount(couponCode, afterBundles(), unitPrices());
 
   // What the customer pays: items minus bundle savings minus coupon.
   const getCartTotal = () => afterBundles() - getCouponDiscount();

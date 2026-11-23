@@ -10,10 +10,14 @@ export const COUPONS: Record<string, { percent?: number; flat?: number }> = {
   // Flat rupee codes, same values as the mobile app (src/coupons.ts).
   CM50: { flat: 50 },
   CM100: { flat: 100 },
-  CM150: { flat: 150 },
-  CM200: { flat: 200 },
-  CM250: { flat: 250 },
+  CMP150: { flat: 150 },
+  CMP200: { flat: 200 },
+  CMP250: { flat: 250 },
 };
+
+/** CM50 and CM100 never discount a ₹249 service (the check-ups); they only come off the rest of the bill. */
+const NOT_ON_249 = new Set(['CM50', 'CM100']);
+export const NOT_ON_249_NOTE = 'CM50 and CM100 do not apply to ₹249 services.';
 
 /** "app 10", " APP-10 " and "APP10" are the same code. */
 export const normalizeCoupon = (raw: unknown): string => String(raw ?? '').toUpperCase().replace(/[\s-]+/g, '');
@@ -31,10 +35,16 @@ export const FIRST100 = { code: 'FIRST100', off: 100, price: 249 };
 export const first100Discount = (unitPrices: number[], base: number): number =>
   unitPrices.includes(FIRST100.price) ? Math.max(0, Math.min(base, FIRST100.off)) : 0;
 
-/** Rupees off for a code on an amount (items after any bundle saving). Whole rupees; 0 for unknown codes. */
-export const couponDiscount = (raw: unknown, base: number): number => {
+/**
+ * Rupees off for a code on an amount (items after any bundle saving). Whole rupees; 0 for unknown codes.
+ * `unitPrices` has one entry per unit in the cart (a line of qty 2 appears twice); CM50/CM100 need it.
+ */
+export const couponDiscount = (raw: unknown, base: number, unitPrices: number[] = []): number => {
   const c = getCoupon(raw);
   if (!c) return 0;
+  if (NOT_ON_249.has(c.code)) {
+    base -= unitPrices.filter((p) => p === FIRST100.price).length * FIRST100.price;
+  }
   const off = c.flat ?? Math.round((base * (c.percent ?? 0)) / 100);
   return Math.max(0, Math.min(base, off));
 };
