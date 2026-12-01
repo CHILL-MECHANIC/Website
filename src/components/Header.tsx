@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/hooks/useAdmin";
 import logo from "@/assets/Logo.webp";
+import ServiceSearch from "@/components/ServiceSearch";
 interface HeaderProps {
   cartItemsCount?: number;
 }
@@ -86,6 +87,8 @@ export default function Header({
                 </Badge>}
             </Link>
             
+            <ServiceSearch />
+
             {/* Profile Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

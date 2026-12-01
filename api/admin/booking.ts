@@ -3,13 +3,15 @@ import { createClient } from '@supabase/supabase-js';
 import axios from 'axios';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { getBill, paidPayments } from '../_lib/balance.js';
+import { FIRST100, couponDiscount, first100Discount, getCoupon, normalizeCoupon, NOT_ON_249_NOTE } from '../_lib/coupons.js';
 
 // ===== action=update: secured full edit =====
 // Unlike assign/status/updateAmount below, this one checks the caller is an admin
 // before it uses the service-role key. Totals are recomputed here, never trusted.
 
 const STATUSES = ['pending', 'assigned', 'accepted', 'in_progress', 'completed', 'cancelled'] as const;
-const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded'] as const;
+const PAYMENT_STATUSES = ['pending', 'paid', 'pay_later'] as const;
 const money = z.number().finite().min(0).max(10_000_000);
 
 const updateSchema = z.object({
@@ -24,7 +26,7 @@ const updateSchema = z.object({
   pincode: z.string().trim().max(10).nullable().optional(),
   landmark: z.string().trim().max(200).nullable().optional(),
   special_instructions: z.string().trim().max(1000).nullable().optional(),
-  travel_charges: money,
+  couponCode: z.string().trim().max(40).optional(),
   items: z.array(z.object({
     id: z.string().uuid().optional(),
     service_name: z.string().trim().min(1).max(200),
@@ -60,7 +62,7 @@ const pick = (b: any) => ({
   booking_date: b.booking_date, booking_time: b.booking_time, status: b.status, payment_status: b.payment_status,
   technician_id: b.technician_id, address: b.address, city: b.city, pincode: b.pincode, landmark: b.landmark,
   special_instructions: b.special_instructions, total_amount: b.total_amount, service_tax: b.service_tax,
-  travel_charges: b.travel_charges, final_amount: b.final_amount,
+  travel_charges: b.travel_charges, coupon_code: b.coupon_code, coupon_discount: b.coupon_discount, final_amount: b.final_amount,
 });
 const itemView = (i: any) => ({ service_name: i.service_name, quantity: i.quantity, price: i.price });
 
@@ -113,9 +115,24 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
   const tax = before.created_by_admin ? 0 : Number(before.service_tax || 0);
   // A bundle discount set when the booking was created stays, but can't exceed the new items total.
   const bundleDiscount = Math.min(Number(before.bundle_discount || 0), total);
-  const couponSaving = Math.min(Number(before.coupon_discount || 0), total - bundleDiscount);
-  const final = total - bundleDiscount - couponSaving + tax + input.travel_charges;
-  const totals = { total_amount: total, service_tax: tax, travel_charges: input.travel_charges, final_amount: final };
+  // couponCode sent (only when the admin changed it): '' removes the coupon, a code is checked and
+  // recomputed with the cart's rules. Not sent: the stored saving stays, capped at the new total.
+  // Admins may apply FIRST100 without its prepaid / once-per-customer checks.
+  const afterBundle = total - bundleDiscount;
+  let coupon: { coupon_code: string | null; coupon_discount: number } | null = null;
+  if (input.couponCode !== undefined) {
+    const code = normalizeCoupon(input.couponCode);
+    const saving = !code ? 0
+      : code === FIRST100.code ? first100Discount(input.items.map(i => i.price), afterBundle)
+      : couponDiscount(code, afterBundle, input.items.flatMap(i => Array(i.quantity).fill(i.price)));
+    if (code && code !== FIRST100.code && !getCoupon(code)) return res.status(400).json({ success: false, message: `${code} is not a valid coupon code.` });
+    if (code && saving <= 0) return res.status(400).json({ success: false, message: code === FIRST100.code ? 'FIRST100 only applies to ₹249 services.' : NOT_ON_249_NOTE });
+    coupon = { coupon_code: code || null, coupon_discount: saving };
+  }
+  const couponSaving = coupon ? coupon.coupon_discount : Math.min(Number(before.coupon_discount || 0), afterBundle);
+  // No travel charges: saving a booking clears any it was created with.
+  const final = total - bundleDiscount - couponSaving + tax;
+  const totals = { total_amount: total, service_tax: tax, travel_charges: 0, coupon_discount: couponSaving, final_amount: final };
 
   const amountsChanged =
     Object.entries(totals).some(([k, v]) => Number((before as any)[k] || 0) !== v) ||
@@ -175,6 +192,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     service_address: [input.address, input.city, input.pincode].filter(Boolean).join(', '),
     special_instructions: input.special_instructions || null,
     ...totals,
+    ...(coupon ? { coupon_code: coupon.coupon_code } : {}),
     updated_at: now,
   };
   if (technicianChanged && input.technician_id) patch.assigned_at = now;
@@ -201,8 +219,28 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  // 6. Audit trail
+  // 6. A paid booking with no payment rows was paid offline. Its price just changed, so record the old
+  // total as paid: the bill (_lib/balance.ts) then asks only for the difference. If this write fails
+  // the booking still counts as fully paid, so the customer is never over-charged.
   let warning: string | undefined;
+  const oldFinal = Number(before.final_amount || 0);
+  if (before.payment_status === 'paid' && input.payment_status === 'paid' && final !== oldFinal && oldFinal > 0) {
+    try {
+      if ((await paidPayments(supabase, input.bookingId)).length === 0) {
+        const { error: offlineError } = await supabase.from('payments').insert({
+          user_id: before.user_id, booking_id: input.bookingId, razorpay_order_id: `offline_${input.bookingId}_${Date.now()}`,
+          amount: Math.round(oldFinal), currency: 'INR', status: 'paid', payment_method: 'offline',
+          service_type: 'offline', service_name: 'Paid before the bill was updated', paid_at: before.updated_at || now,
+        });
+        if (offlineError) throw new Error(offlineError.message);
+      }
+    } catch (e) {
+      console.error('[Admin edit] offline payment record failed:', e instanceof Error ? e.message : e);
+      warning = 'Saved, but the earlier payment could not be recorded, so the app will show nothing due. Try saving again.';
+    }
+  }
+
+  // 7. Audit trail
   const { error: logError } = await supabase.from('activity_logs').insert({
     user_type: 'admin',
     user_id: userId,
@@ -218,10 +256,10 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
   });
   if (logError) {
     console.error('[Admin edit] activity log failed:', logError.message);
-    warning = 'Saved, but the audit log entry could not be written.';
+    warning = warning || 'Saved, but the audit log entry could not be written.';
   }
 
-  // 7. Optional SMS. Needs a DLT template: text sent outside a registered template is dropped by the carrier.
+  // 8. Optional SMS. Needs a DLT template: text sent outside a registered template is dropped by the carrier.
   let sms: 'sent' | 'skipped' | 'failed' | 'not_requested' = 'not_requested';
   let smsNote: string | undefined;
   if (input.notifyCustomer && (scheduleChanged || technicianChanged)) {
@@ -258,10 +296,151 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
 }
 
 
+// ===== Billing: the bill, "Send updated bill", and the rate card. Admin only (requireAdmin) =====
+// Money comes from getBill() in _lib/balance.ts. Extra services and parts are booking_items lines,
+// added through action=update like any other service.
+
+/** 401/403 for anyone who is not an admin. Returns the service-role client only for admins. */
+async function requireAdmin(req: VercelRequest, res: VercelResponse) {
+  const { userId, error } = verifyAdminToken(req.headers.authorization);
+  if (!userId) { res.status(401).json({ success: false, message: error }); return null; }
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) { res.status(500).json({ success: false, message: 'Server configuration error' }); return null; }
+  const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data: role, error: roleError } = await supabase.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').maybeSingle();
+  if (roleError) { res.status(500).json({ success: false, message: 'Could not check admin access' }); return null; }
+  if (!role) { res.status(403).json({ success: false, message: 'Admin access required' }); return null; }
+  return { supabase, userId };
+}
+type Admin = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>;
+
+const bookingIdSchema = z.string().uuid();
+const rateCardSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1).max(200),
+  category: z.string().trim().min(1).max(100),
+  section: z.string().trim().max(100).nullable(),
+  unit: z.string().trim().max(40).nullable(),
+  price: z.number().min(0).max(1_000_000).nullable(),
+  price_type: z.string().trim().min(1).max(40),
+  needs_review: z.boolean(),
+  is_active: z.boolean(),
+});
+
+type PartRow = { id: string; name: string; category: string; section: string | null; unit: string | null; price: number | null; price_type: string; needs_review: boolean; is_active: boolean; sort_order: number | null };
+const PART_COLS = 'id, name, category, section, unit, price, price_type, needs_review, is_active, sort_order';
+const partView = (p: PartRow) => ({
+  id: p.id, name: p.name, category: p.category, section: p.section || null, unit: p.unit,
+  price: p.price === null ? null : Number(p.price), priceType: p.price_type, needsReview: p.needs_review, isActive: p.is_active,
+});
+
+// GET ?action=bill&bookingId= -> { bill, lastSentAt } (last "Send updated bill", from the audit log)
+async function handleBill(req: VercelRequest, res: VercelResponse, admin: Admin) {
+  const bookingId = bookingIdSchema.safeParse(req.query.bookingId);
+  if (!bookingId.success) return res.status(400).json({ success: false, message: 'Booking ID required' });
+  const [bill, sent] = await Promise.all([
+    getBill(admin.supabase, bookingId.data),
+    admin.supabase.from('activity_logs').select('created_at').eq('entity_id', bookingId.data).eq('action', 'bill_sent')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (!bill) return res.status(404).json({ success: false, message: 'Booking not found' });
+  return res.status(200).json({ success: true, bill, lastSentAt: sent.data?.created_at ?? null });
+}
+
+// POST ?action=send-bill { bookingId } -> Expo push to the customer's app (token in profiles.fcm_token,
+// saved by the app at sign-in). Tapping it opens the app's Bill screen, which reads
+// payment?action=booking-balance. Data: { bookingId, type: 'bill_updated' }.
+async function handleSendBill(req: VercelRequest, res: VercelResponse, admin: Admin) {
+  const bookingId = bookingIdSchema.safeParse(req.body?.bookingId);
+  if (!bookingId.success) return res.status(400).json({ success: false, message: 'Booking ID required' });
+  const id = bookingId.data;
+  const bill = await getBill(admin.supabase, id);
+  if (!bill) return res.status(404).json({ success: false, message: 'Booking not found' });
+  if (bill.status === 'cancelled') return res.status(409).json({ success: false, code: 'BOOKING_LOCKED', message: 'This booking is cancelled.' });
+
+  const { data: profile, error: profileError } = await admin.supabase.from('profiles').select('fcm_token').eq('user_id', bill.userId).maybeSingle();
+  if (profileError) return res.status(500).json({ success: false, message: profileError.message });
+  const token = profile?.fcm_token as string | null | undefined;
+  if (!token || !/^Expo(nent)?PushToken\[.+\]$/.test(token)) {
+    return res.status(409).json({ success: false, code: 'NO_PUSH_TOKEN', message: "The customer's app hasn't turned on notifications yet, so the bill can't be sent." });
+  }
+
+  const body = bill.balanceDue > 0
+    ? `Your bill is now Rs.${bill.total}. Amount due: Rs.${bill.balanceDue}. Tap to view and pay.`
+    : `Your bill is now Rs.${bill.total}. Nothing is due. Tap to view.`;
+  let ticket: { status?: string; message?: string; details?: { error?: string } } | undefined;
+  try {
+    const { data } = await axios.post('https://exp.host/--/api/v2/push/send',
+      { to: token, title: 'Your Chill Mechanic bill was updated', body, data: { bookingId: id, type: 'bill_updated' }, channelId: 'booking-updates', sound: 'default', priority: 'high' },
+      { headers: { 'Content-Type': 'application/json', ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}) }, timeout: 15000 });
+    ticket = data?.data;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error('[Admin billing] bill push failed:', message);
+    return res.status(502).json({ success: false, message: `Push not sent: ${message}` });
+  }
+  if (ticket?.details?.error === 'DeviceNotRegistered') {
+    // The device dropped the token: stop sending to it.
+    await admin.supabase.from('profiles').update({ fcm_token: null }).eq('user_id', bill.userId);
+    return res.status(409).json({ success: false, code: 'NO_PUSH_TOKEN', message: 'The app was uninstalled or notifications were turned off.' });
+  }
+  if (ticket?.status !== 'ok') return res.status(502).json({ success: false, message: `Push not sent: ${ticket?.message || 'unknown error'}` });
+
+  const { error: logError } = await admin.supabase.from('activity_logs').insert({
+    user_type: 'admin', user_id: admin.userId, action: 'bill_sent', entity_type: 'booking', entity_id: id,
+    details: { total: bill.total, paid: bill.paid, amount_due: bill.balanceDue },
+  });
+  if (logError) console.error('[Admin billing] bill_sent log failed:', logError.message);
+  return res.status(200).json({ success: true, bill, warning: logError ? 'Sent, but the audit log entry could not be written.' : undefined });
+}
+
+// GET ?action=parts-catalog[&all=1] -> { parts } the rate card (Services page)
+async function handlePartsCatalog(req: VercelRequest, res: VercelResponse, admin: Admin) {
+  let q = admin.supabase.from('service_parts').select(PART_COLS)
+    .order('category').order('section').order('sort_order', { nullsFirst: false }).order('name');
+  if (req.query.all !== '1') q = q.eq('is_active', true);
+  const { data, error } = await q;
+  if (error) return res.status(500).json({ success: false, message: error.message });
+  return res.status(200).json({ success: true, parts: (data as PartRow[]).map(partView) });
+}
+
+// POST ?action=rate-card-save { id?, name, category, section, unit, price, price_type, needs_review, is_active }
+async function handleRateCardSave(req: VercelRequest, res: VercelResponse, admin: Admin) {
+  const parsed = rateCardSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    return res.status(400).json({ success: false, message: `${first.path.join('.') || 'payload'}: ${first.message}` });
+  }
+  const { id, ...fields } = parsed.data;
+  const row = { ...fields, section: fields.section || '', unit: fields.unit || null, updated_at: new Date().toISOString() };
+  const { data, error } = id
+    ? await admin.supabase.from('service_parts').update(row).eq('id', id).select(PART_COLS).maybeSingle()
+    : await admin.supabase.from('service_parts').insert(row).select(PART_COLS).single();
+  if (error) return res.status(400).json({ success: false, message: `Could not save the part: ${error.message}` });
+  if (!data) return res.status(404).json({ success: false, message: 'Part not found' });
+  const { error: logError } = await admin.supabase.from('activity_logs').insert({
+    user_type: 'admin', user_id: admin.userId, action: id ? 'rate_card_updated' : 'rate_card_added',
+    entity_type: 'service_part', entity_id: (data as PartRow).id, details: { part: row },
+  });
+  if (logError) console.error('[Admin billing] rate card log failed:', logError.message);
+  return res.status(200).json({ success: true, part: partView(data as PartRow), warning: logError ? 'Saved, but the audit log entry could not be written.' : undefined });
+}
+
+const BILLING_GET: Record<string, (req: VercelRequest, res: VercelResponse, admin: Admin) => Promise<unknown>> = {
+  'bill': handleBill,
+  'parts-catalog': handlePartsCatalog,
+};
+const BILLING_POST: typeof BILLING_GET = {
+  'send-bill': handleSendBill,
+  'rate-card-save': handleRateCardSave,
+};
+
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
@@ -270,6 +449,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     if (req.query.action === 'update') return await handleUpdate(req, res);
+
+    // assign / status / updateAmount used to run for anyone, and updateAmount sets final_amount.
+    // Admins only now. The TechnicianApp's updateAmount call gets 401 and falls back to its own
+    // direct write until it has real sign-in (see docs/PARTS_BILLING_AUDIT.md 8b).
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
+    const billing = (req.method === 'GET' ? BILLING_GET : req.method === 'POST' ? BILLING_POST : {})[String(req.query.action)];
+    if (billing) return await billing(req, res, admin);
 
     const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -4,6 +4,10 @@ import { supabase } from '../config/supabase';
 const JWT_SECRET: string = process.env.JWT_SECRET || 'fallback-secret-change-in-production';
 const JWT_EXPIRY = process.env.JWT_EXPIRY || '7d';
 
+// Same claims as production (api/auth.ts), so the Vercel handlers mounted in index.ts accept local tokens.
+const signToken = (payload: JWTPayload) =>
+  jwt.sign({ ...payload, sub: payload.userId, role: 'authenticated' }, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+
 export interface JWTPayload {
   userId: string;
   phone: string;
@@ -154,7 +158,7 @@ export async function createSessionForSignUp(phone: string): Promise<SessionInfo
     isProfileComplete: false
   };
 
-  const token = jwt.sign(payload as object, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+  const token = signToken(payload);
 
   return {
     token,
@@ -212,7 +216,7 @@ export async function createSessionForSignIn(phone: string): Promise<SessionInfo
       isProfileComplete: (profileByPhone as any).is_profile_complete || false
     };
 
-    const token = jwt.sign(payload as object, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+    const token = signToken(payload);
 
     // Check if user is admin
     const isAdmin = await checkIsAdmin(profileUserId);
@@ -272,7 +276,7 @@ export async function createSessionForSignIn(phone: string): Promise<SessionInfo
       isProfileComplete: (profileById as any).is_profile_complete || false
     };
 
-    const token = jwt.sign(payload as object, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+    const token = signToken(payload);
 
     // Check if user is admin
     const isAdmin = await checkIsAdmin(existingUserId);
@@ -327,7 +331,7 @@ export async function createSessionForSignIn(phone: string): Promise<SessionInfo
           isProfileComplete: (existingProfile as any).is_profile_complete || false
         };
 
-        const token = jwt.sign(payload as object, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+        const token = signToken(payload);
 
         // Check if user is admin
         const isAdmin = await checkIsAdmin(existingUserId);
@@ -362,7 +366,7 @@ export async function createSessionForSignIn(phone: string): Promise<SessionInfo
     isProfileComplete: false
   };
 
-  const token = jwt.sign(payload as object, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+  const token = signToken(payload);
 
   return {
     token,

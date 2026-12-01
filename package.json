@@ -8,6 +8,7 @@
     "build": "vite build && node scripts/prerender.js",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json --ignoreDeprecations 5.0 && tsc --noEmit -p api/tsconfig.json --ignoreDeprecations 5.0",
     "preview": "vite preview"
   },
   "dependencies": {

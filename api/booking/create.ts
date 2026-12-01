@@ -176,7 +176,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       totalAmount,
       finalAmount,
       serviceTax,
-      travelCharges,
       specialInstructions,
       notes,
       paymentMode,
@@ -359,8 +358,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const effectiveServiceTax = isAdmin ? 0 : (serviceTax || 0);
-    // final = items - bundle discount - coupon + tax + travel. The client's finalAmount/totalAmount are no longer used.
-    const effectiveFinalAmount = calculatedTotal - bundleDiscount - couponSaving + effectiveServiceTax + (travelCharges || 0);
+    // final = items - bundle discount - coupon + tax. No travel charges. The client's finalAmount/totalAmount/travelCharges are not used.
+    const effectiveFinalAmount = calculatedTotal - bundleDiscount - couponSaving + effectiveServiceTax;
 
     // ===== CREATE BOOKING =====
     const bookingData = {
@@ -369,7 +368,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       booking_time: finalBookingTime || null,
       total_amount: calculatedTotal,
       service_tax: effectiveServiceTax,
-      travel_charges: travelCharges || 0,
+      travel_charges: 0, // explicit: the column default is 50 on databases without 20261128_no_travel_charges.sql
       final_amount: effectiveFinalAmount,
       // Only sent when there is one, so bookings without a bundle work before the migration is applied.
       ...(bundleDiscount > 0 ? { bundle_discount: bundleDiscount } : {}),

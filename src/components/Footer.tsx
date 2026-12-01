@@ -200,7 +200,7 @@ export default function Footer() {
                 <span>Mon - Sat: 9:30 AM - 7:30 PM</span>
               </div>
               <a 
-                href="https://maps.google.com/?q=Opposite+Worldmark,+Maidawas+Road,+Sector+64+Gurgaon+122102" 
+                href="https://maps.google.com/?q=Dharam+Tower,+Maidawas+Rd,+opposite+M3M+Route+65+Mall,+Sector+64,+Gurugram,+Haryana+122101" 
                 target="_blank"
                 rel="noopener noreferrer nofollow"
                 className="space-y-1 group block"
@@ -211,7 +211,7 @@ export default function Footer() {
                   </div>
                   <span className="group-hover:translate-x-1 transition-transform duration-200">Chill Mechanic Pvt. Ltd.</span>
                 </div>
-                <div className="ml-6 group-hover:text-primary/80 transition-colors duration-200">Opposite Worldmark, Maidawas Road, Sector 64 Gurgaon 122102</div>
+                <div className="ml-6 group-hover:text-primary/80 transition-colors duration-200">Dharam Tower, Maidawas Rd, opposite M3M Route 65 Mall, Sector 64, Gurugram, Haryana, 122101</div>
               </a>
             </div>
           </div>

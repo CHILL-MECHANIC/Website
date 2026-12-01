@@ -135,7 +135,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const unitPrices = () => cartItems.flatMap((i) => Array(i.quantity).fill(i.price));
 
-  // Returns false for an unknown code, or one that saves nothing on this cart (CM50/CM100 on only ₹249
+  // Returns false for an unknown code, or one that saves nothing on this cart (CM/CMP codes on only ₹249
   // services). The server checks the code again when the booking is created.
   const applyCoupon = (code: string) => {
     const c = getCoupon(code);

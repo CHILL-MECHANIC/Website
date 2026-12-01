@@ -14,7 +14,7 @@ import { Shield, Eye, Lock, Users, UserX, AlertTriangle, FileText, Scale, AlertC
 
 export default function Privacy() {
   const { getCartItemsCount } = useCart();
-  const { profile } = useAuth();
+  const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -30,8 +30,8 @@ export default function Privacy() {
         throw deleteError;
       }
 
-      // Sign out the user
-      await supabase.auth.signOut();
+      // Sign-in is our own OTP token, not Supabase Auth (supabase.auth is unavailable with accessToken).
+      await signOut();
       
       toast({
         title: "Account deleted",
@@ -587,7 +587,7 @@ export default function Privacy() {
                 </p>
                 <div className="bg-muted p-4 rounded-lg space-y-2">
                   <p className="font-semibold">Chill Mechanic Pvt Ltd</p>
-                  <p className="text-muted-foreground">Registered Office: Opposite Worldmark, Maidawas Road, Sector 64 Gurgaon 122102</p>
+                  <p className="text-muted-foreground">Registered Office: Dharam Tower, Maidawas Rd, opposite M3M Route 65 Mall, Sector 64, Gurugram, Haryana, 122101</p>
                   <p className="text-muted-foreground">Website: https://www.chillmechanic.com</p>
                   <p className="text-muted-foreground">Email: support@chillmechanic.com</p>
                 </div>

@@ -56,6 +56,9 @@ IMPLEMENTATION_SUMMARY.md
 API_DOCUMENTATION.md
 TROUBLESHOOTING.md
 .env*.local
-*.md
 
-./claude
+
+/.claude
+/*.md
+/.impeccable
+.env.example

@@ -8,6 +8,9 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
+    // Relative /api calls go to the local Express backend (cd backend && npm run dev).
+    // api/_lib/ is shared source the frontend imports (coupons, bundles), so Vite must serve it.
+    proxy: { '^/api/(?!_lib/)': 'http://localhost:3001' },
   },
   plugins: [
     react(),

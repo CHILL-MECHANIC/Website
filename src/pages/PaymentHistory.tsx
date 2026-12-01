@@ -493,8 +493,9 @@ export default function PaymentHistory() {
                               );
                             })()}
 
-                            {/* Refund button */}
-                            {payment.status === 'paid' && !payment.refundStatus && (
+                            {/* Refund button: same window the server allows (pending booking, first hour) */}
+                            {payment.status === 'paid' && !payment.refundStatus && payment.bookingStatus === 'pending'
+                              && isWithin1Hour(payment.bookingCreatedAt) && (
                               <Button
                                 variant="outline"
                                 size="sm"

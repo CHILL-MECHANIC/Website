@@ -8,7 +8,9 @@ export default function LocalBusinessSchema() {
     email: 'support@chillmechanic.com',
     address: {
       '@type': 'PostalAddress',
-      addressLocality: 'Gurgaon',
+      streetAddress: 'Dharam Tower, Maidawas Rd, opposite M3M Route 65 Mall, Sector 64',
+      addressLocality: 'Gurugram',
+      postalCode: '122101',
       addressRegion: 'Haryana',
       addressCountry: 'IN',
     },

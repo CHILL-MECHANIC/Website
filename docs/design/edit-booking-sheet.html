@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit Booking Drawing</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;600;700&display=swap">
+<style>
+/* Layout: one Apple-style dimensional drawing sheet (notes · section · plan · tables · details · layouts · title block), black on white, single light theme by design. */
+:root{--paper:#ececec;--sheet:#ffffff;--ink:#111;--ink2:#444;--ink3:#7a7a7a;--fill:#f3f3f3;--fill2:#e6e6e6;--f:'Arimo','Helvetica Neue',Helvetica,Arial,sans-serif;color-scheme:light}
+body{background:var(--paper);color:var(--ink);font-family:var(--f)}
+.wrap{max-width:1760px;margin:0 auto;padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.scroll{overflow-x:auto;background:var(--sheet);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+svg{display:block;width:100%;min-width:1100px;height:auto}
+.tb{background:var(--sheet);border:1.5px solid var(--ink);display:grid;grid-template-columns:2.2fr 1fr 1fr 1fr;margin-bottom:24px}
+.tb>div{border-right:1px solid #d0d0d0;border-bottom:1px solid #d0d0d0;padding:10px 12px;min-width:0}
+.tb .big{grid-row:span 2;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.tb h1{font-size:clamp(26px,4vw,40px);line-height:1;margin:0;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.lbl{text-transform:uppercase;letter-spacing:.08em;font-size:12px;color:var(--ink3);font-weight:600}
+.tb .v{font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+.tb .notes{grid-column:1/-1;border-right:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 24px;font-size:13px;color:var(--ink2)}
+.tb .notes ol{margin:4px 0 0;padding-left:18px}
+.tb .figs{grid-column:1/-1;border-right:0;border-bottom:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 18px}
+.tb .figs .v{font-size:17px}
+@media (max-width:640px){.tb{grid-template-columns:1fr 1fr}.tb .big{grid-column:1/-1;grid-row:auto}}
+.sheetwrap{margin-bottom:28px}
+.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink2);padding:10px 2px 0}
+.foot b{font-weight:600;color:var(--ink)}
+/* drawing */
+.u{font-family:var(--f);text-transform:uppercase;letter-spacing:.07em}
+.border{fill:none;stroke:var(--ink);stroke-width:1.2}
+.obj{fill:var(--sheet);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
+.well{fill:var(--fill);stroke:var(--ink);stroke-width:1}
+.slot{fill:none;stroke:var(--ink2);stroke-width:.8;stroke-dasharray:4 3}
+.hug{fill:var(--fill2);stroke:var(--ink);stroke-width:1}
+.thin{fill:none;stroke:var(--ink);stroke-width:.8}
+.ph{fill:none;stroke:var(--ink3);stroke-width:.8;stroke-dasharray:14 3 3 3}
+.cl{fill:none;stroke:var(--ink3);stroke-width:.7;stroke-dasharray:16 3 2 3}
+.cut{stroke:var(--ink);stroke-width:2}
+.dl{stroke:var(--ink);stroke-width:.7;fill:none}
+.ext{stroke:var(--ink);stroke-width:.55;fill:none}
+.arrow{fill:var(--ink)}
+.hl{stroke:var(--ink2);stroke-width:.7}
+.hs{stroke:var(--ink);stroke-width:.8}
+.env{fill:none;stroke:var(--ink);stroke-width:.8;stroke-dasharray:10 3 2 3}
+.dt{font:400 11px var(--f);fill:var(--ink);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round}
+.dts{font:400 9.5px var(--f);fill:var(--ink2);letter-spacing:.06em;text-transform:uppercase;paint-order:stroke;stroke:var(--sheet);stroke-width:3px}
+.sl{font:400 9px var(--f);fill:var(--ink2);letter-spacing:.08em;text-transform:uppercase}
+.nt{font:400 11.5px var(--f);fill:var(--ink);letter-spacing:.06em;text-transform:uppercase}
+.nth{font:700 13px var(--f);fill:var(--ink);letter-spacing:.06em}
+.vt{font:400 12px var(--f);fill:var(--ink);letter-spacing:.1em;text-transform:uppercase}
+.vtb{font:400 20px var(--f);fill:var(--ink);letter-spacing:.06em}
+.nb{fill:var(--sheet);stroke:var(--ink);stroke-width:.9}
+.nbt{font:400 9.5px var(--f);fill:var(--ink)}
+.lead{stroke:var(--ink);stroke-width:.7;fill:none}
+.dot{fill:var(--ink)}
+.th{font:400 10.5px var(--f);fill:var(--ink);letter-spacing:.05em;text-transform:uppercase}
+.tc{font:400 10.5px var(--f);fill:var(--ink)}
+.tbk{font:400 7px var(--f);fill:var(--ink2);letter-spacing:.04em;text-transform:uppercase}
+.tbt{font:700 15px var(--f);fill:var(--ink)}
+.tbv{font:400 17px var(--f);fill:var(--ink);letter-spacing:.06em}
+
+/* title block restyled to match the drawing sheet: thin black rules, plain caps lettering */
+.tb{border:1.2px solid var(--ink);border-radius:16px;overflow:hidden}
+.tb>div{border-right:.8px solid var(--ink);border-bottom:.8px solid var(--ink);padding:10px 14px}
+.tb>div:nth-child(4),.tb>div:nth-child(7){border-right:0}
+.tb .lbl{font-size:9.5px;font-weight:400;letter-spacing:.06em;color:var(--ink2)}
+.tb h1{font-weight:400;letter-spacing:.1em;font-size:clamp(28px,4vw,44px);margin-top:4px}
+.tb .v{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink)}
+.tb .big .v{font-size:11px;color:var(--ink2);line-height:1.6}
+.tb .notes{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink);line-height:1.9}
+.tb .notes ol{padding-left:20px}
+.tb .nh{font-weight:700;font-size:13px;letter-spacing:.06em}
+.tb .nh span{font-weight:400;font-size:11.5px;margin-left:6px}
+.tb .figs>div{border-left:.8px solid var(--ink);padding-left:14px}
+.tb .figs>div:first-child{border-left:0;padding-left:0}
+.tb .figs .v{font-size:18px;letter-spacing:.06em;text-transform:none;margin-top:4px}
+.foot{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.foot b{font-weight:700}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="tb">
+    <div class="big">
+      <div><div class="lbl">UI page · dimensional drawing</div><h1>Edit booking</h1></div>
+      <div class="v">Admin page architecture: columns, sections, slots, spacing, radii. Content is out of scope.</div>
+    </div>
+    <div><div class="lbl">Dwg no.</div><div class="v">UI-BOOKING-EDIT-001</div></div>
+    <div><div class="lbl">Rev</div><div class="v">A · 2026-11-28</div></div>
+    <div><div class="lbl">Sheets</div><div class="v">1</div></div>
+    <div><div class="lbl">Units</div><div class="v">CSS px @ 1×</div></div>
+    <div><div class="lbl">Scale</div><div class="v">Noted per view</div></div>
+    <div><div class="lbl">Source</div><div class="v">AdminBookingEdit.tsx · Tailwind classes</div></div>
+    <div class="notes">
+      <div><span class="nh">NOTES:<span>(UNLESS OTHERWISE SPECIFIED)</span></span><ol>
+        <li>Do not scale from screen. Read the codes.</li>
+        <li>CSS px at 1×. Section padding is inside the 1 px border.</li>
+        <li>Slots are placeholders. Copy, names and amounts are not part of the drawing.</li></ol></div>
+      <div><span class="nh" aria-hidden="true">&nbsp;</span><ol start="4">
+        <li>Every dimension is a code. Values and formulas are in the tables.</li>
+        <li>HUG = sized by content · FLEX = takes the remaining space · FILL = parent width.</li>
+        <li>Breakpoints: sm 640, lg 1024. Two values in a cell are below / at the breakpoint.</li>
+        <li>Grayscale by design.</li></ol></div>
+    </div>
+    <div class="figs">
+      <div><div class="lbl">C2 · aside-w</div><div class="v">360</div></div>
+      <div><div class="lbl">G1 · col-gap</div><div class="v">24</div></div>
+      <div><div class="lbl">C1 · main-w</div><div class="v">W − G1 − C2</div></div>
+      <div><div class="lbl">H1 · control-h</div><div class="v">40</div></div>
+      <div><div class="lbl">H3 · row-h</div><div class="v">2·S5 + H1</div></div>
+      <div><div class="lbl">R1 · r-section</div><div class="v">12</div></div>
+      <div><div class="lbl">R3 · r-control</div><div class="v">R2 − 2</div></div>
+    </div>
+  </header>
+  <div class="sheetwrap"><div class="scroll"><svg id="sh1" viewBox="0 0 1700 1060" role="img" aria-label="Edit booking page: desktop and phone plan views, line row and coupon field details, variable tables"></svg></div>
+  <div class="foot"><span>2026-11-28 &nbsp;|&nbsp; UI page reference</span><span><b>Edit booking, architecture</b> &nbsp;|&nbsp; 1</span></div></div>
+</div>
+<script>
+(function(){
+const NS='http://www.w3.org/2000/svg';let sv,A,HAT,uid=0;
+function mk(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)if(a[k]!=null)e.setAttribute(k,a[k]);(p||sv).appendChild(e);return e}
+function tx(x,y,s,c,a,p){const t=mk('text',Object.assign({x:x,y:y,class:c||'dt'},a||{}),p);t.textContent=s;return t}
+function begin(id){sv=document.getElementById(id);sv.innerHTML='';const n=uid++;const d=mk('defs',{});const m=mk('marker',{id:'ar'+n,viewBox:'0 0 10 10',refX:10,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse',markerUnits:'userSpaceOnUse'},d);mk('path',{d:'M0,1.7 L10,5 L0,8.3 z',class:'arrow'},m);
+ const pt=mk('pattern',{id:'hat'+n,width:5,height:5,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'},d);mk('line',{x1:0,y1:0,x2:0,y2:5,class:'hl'},pt);A='url(#ar'+n+')';HAT='url(#hat'+n+')';rr(20,20,1660,1020,16,'border')}
+
+/* ---- kit ---- */
+function dimH(x1,x2,y,e1,e2,l,o){o=o||{};[[x1,e1],[x2,e2]].forEach(([x,e])=>{if(e==null)return;const s=Math.sign(y-e)||1;mk('line',{x1:x,y1:e+s*3,x2:x,y2:y+s*5,class:'ext'})});
+ if(x2-x1>=28)mk('line',{x1:x1,y1:y,x2:x2,y2:y,class:'dl','marker-start':A,'marker-end':A});else{mk('line',{x1:x1-13,y1:y,x2:x1,y2:y,class:'dl','marker-end':A});mk('line',{x1:x2+13,y1:y,x2:x2,y2:y,class:'dl','marker-end':A});mk('line',{x1:x1,y1:y,x2:x2,y2:y,class:'dl'})}
+ tx((x1+x2)/2+(o.dx||0),(o.below?y+13:y-4)+(o.dy||0),l,o.c||'dt',{'text-anchor':'middle'})}
+function dimV(y1,y2,x,e1,e2,l,o){o=o||{};[[y1,e1],[y2,e2]].forEach(([y,e])=>{if(e==null)return;const s=Math.sign(x-e)||1;mk('line',{x1:e+s*3,y1:y,x2:x+s*5,y2:y,class:'ext'})});
+ if(y2-y1>=28)mk('line',{x1:x,y1:y1,x2:x,y2:y2,class:'dl','marker-start':A,'marker-end':A});else{mk('line',{x1:x,y1:y1-13,x2:x,y2:y1,class:'dl','marker-end':A});mk('line',{x1:x,y1:y2+13,x2:x,y2:y2,class:'dl','marker-end':A});mk('line',{x1:x,y1:y1,x2:x,y2:y2,class:'dl'})}
+ const c=(y1+y2)/2;if(o.side){const r=o.side==='r';tx(r?x+6:x-6,c+4,l,o.c||'dt',{'text-anchor':r?'start':'end'})}else tx(x-5,c,l,o.c||'dt',{'text-anchor':'middle',transform:'rotate(-90 '+(x-5)+' '+c+')'})}
+function callout(px,py,ex,ey,l,dir,c){const s=dir||(ex>=px?1:-1);mk('circle',{cx:px,cy:py,r:1.8,class:'dot'});mk('polyline',{points:px+','+py+' '+ex+','+ey+' '+(ex+s*10)+','+ey,class:'lead'});tx(ex+s*14,ey+4,l,c||'dt',{'text-anchor':s>0?'start':'end'})}
+function rad(cx,cy,r,c,l,L){const sx=c.includes('l')?-1:1,sy=c.includes('t')?-1:1;const ox=cx-sx*r,oy=cy-sy*r;const px=ox+sx*r*Math.SQRT1_2,py=oy+sy*r*Math.SQRT1_2;callout(px,py,px+sx*L,py+sy*L,l,sx)}
+function nb(x,y,n){mk('rect',{x:x-6,y:y-6,width:12,height:12,class:'nb'});tx(x,y+3.5,String(n),'nbt',{'text-anchor':'middle'})}
+function rr(x,y,w,h,r,c){return mk('rect',{x:x,y:y,width:w,height:h,rx:r,class:c})}
+function slotLabel(x,y,w,h,l,al){tx(al==='l'?x+6:x+w/2,y+h/2+3.2,l,'sl',{'text-anchor':al==='l'?'start':'middle'})}
+function title(x,y,t,s){tx(x,y,t,'vt',{'text-anchor':'middle'});if(s)tx(x,y+14,s,'dts',{'text-anchor':'middle'})}
+function notes(list,extra){const NX=50,NY=58;tx(NX,NY,'NOTES:','nth');tx(NX+62,NY,'(UNLESS OTHERWISE SPECIFIED)','nt');
+ list.forEach(([n,t],i)=>{const y=NY+30+i*24;if(n){nb(NX+6,y-4,n);tx(NX+22,y,t,'nt')}else tx(NX,y,t,'nt')})}
+function table(x,y,ttl,rows){const ws=[40,88,96],rh=17;tx(x,y-8,ttl,'vt');
+ const all=[['Code','Variable','Value']].concat(rows);all.forEach((r,i)=>{let cx2=x;r.forEach((c,j)=>{mk('rect',{x:cx2,y:y+i*rh,width:ws[j],height:rh,class:'thin'});tx(cx2+(j?ws[j]/2:6),y+i*rh+12,c,i?'tc':'th',{'text-anchor':j?'middle':'start'});cx2+=ws[j]})});return y+all.length*rh+36}
+function detailRef(cx,cy,r,lbl,lx,ly){mk('circle',{cx:cx,cy:cy,r:r,class:'ph'});const a=Math.atan2(ly-cy,lx-cx);mk('line',{x1:cx+r*Math.cos(a),y1:cy+r*Math.sin(a),x2:lx,y2:ly,class:'lead'});tx(lx+(lx<cx?-4:4),ly+4,lbl,'dts',{'text-anchor':lx<cx?'end':'start'})}
+
+/* ---- sheet 1 ---- */
+begin('sh1');
+const TBL={
+ layout:[['VW','viewport-w','≥ 1024 (lg)'],['SB','sidebar-w','256'],['P1','page-pad','24 · 16 < sm'],['MW','max-w','1152'],['W','content-w','VW−SB−2·P1 ≤ MW'],['C2','aside-w','360'],['G1','col-gap','24'],['C1','main-w','W−G1−C2 · FLEX'],['T1','sticky-top','24']],
+ spacing:[['S1','section-pad','20 · 16 < sm'],['S2','head-gap','16'],['S3','aside-gap','16'],['S4','main-gap','24'],['S5','row-pad','12'],['S6','row-gap','8'],['S7','label-gap','8'],['S8','help-gap','6'],['S9','picker-gap','12']],
+ size:[['H1','control-h','40'],['W1','qty-w','64'],['W2','price-w','96'],['W3','total-w','96'],['Z1','icon-btn','40'],['H3','row-h','2·S5+H1 = 64'],['S10','bar-pad','12 · 16 ≥ lg'],['H2','bar-h','2·S10+H1 = 64 / 72'],['KO','main-pb','112 < lg']],
+ radius:[['R1','r-section','12'],['R2','r-lines','8'],['R3','r-control','R2−2 = 6'],['R4','r-chip','h ÷ 2']]
+};
+notes([[1,'One list: services, parts, custom'],[2,'Searchable pickers, grouped'],[3,'Price is a live preview'],[4,'Coupon: label, field, help / error'],[5,'Bill = saved server amounts'],[6,'Notices render only when needed'],[7,'Save bar, see H2 and KO'],[0,'Heights are HUG unless coded.'],[0,'Below lg: sidebar hidden,'],[0,'one column, bar fixed bottom.']]);
+
+/* plan view, lg and up, VW 1440 */
+{const k=.6,ox=400,oy=118,X=v=>ox+v*k,Y=v=>oy+v*k,L=v=>v*k,PH=1070;
+ rr(X(0),Y(0),L(1440),L(PH),0,'obj');
+ mk('rect',{x:X(0),y:Y(0),width:L(256),height:L(PH),class:'hug'});tx(X(128),Y(40),'Admin sidebar','sl',{'text-anchor':'middle'});
+ rr(X(280),Y(24),L(110),L(20),2,'slot');slotLabel(X(280),Y(24),L(110),L(20),'Back link');
+ rr(X(280),Y(56),L(420),L(56),2,'slot');slotLabel(X(280),Y(56),L(420),L(56),'Title slot · flex','l');
+ rr(X(1236),Y(76),L(180),L(28),L(14),'hug');slotLabel(X(1236),Y(76),L(180),L(28),'Chips · hug');
+ /* services and parts */
+ rr(X(280),Y(136),L(752),L(383),L(12),'obj');rr(X(300),Y(156),L(260),L(24),2,'slot');slotLabel(X(300),Y(156),L(260),L(24),'Section title','l');
+ rr(X(300),Y(218),L(294),L(40),L(6),'hug');slotLabel(X(300),Y(218),L(294),L(40),'Service picker · flex');
+ rr(X(606),Y(218),L(294),L(40),L(6),'hug');slotLabel(X(606),Y(218),L(294),L(40),'Part picker · flex');
+ rr(X(912),Y(218),L(100),L(40),L(6),'hug');slotLabel(X(912),Y(218),L(100),L(40),'Custom');
+ rr(X(300),Y(274),L(712),L(225),L(8),'thin');mk('rect',{x:X(300.5),y:Y(274.5),width:L(711),height:L(33),class:'well'});
+ for(let i=0;i<3;i++){const y=307+i*64;if(i)mk('line',{x1:X(300),y1:Y(y),x2:X(1012),y2:Y(y),class:'thin'});
+  [[312,360,'Name · flex'],[680,64,'Qty'],[752,96,'Price'],[856,96,'Total'],[960,40,'×']].forEach(([x,w,l])=>{rr(X(x),Y(y+12),L(w),L(40),2,'slot');slotLabel(X(x),Y(y+12),L(w),L(40),l)})}
+ nb(X(1000),Y(290),1);nb(X(588),Y(206),2);
+ /* visit */
+ rr(X(280),Y(543),L(752),L(506),L(12),'obj');rr(X(300),Y(563),L(260),L(24),2,'slot');slotLabel(X(300),Y(563),L(260),L(24),'Section title','l');
+ [[300,603],[541,603],[782,603],[300,681],[541,681]].forEach(([x,y])=>{rr(X(x),Y(y),L(230),L(62),2,'slot');slotLabel(X(x),Y(y),L(230),L(62),'Label + field')});
+ mk('line',{x1:X(300),y1:Y(767),x2:X(1012),y2:Y(767),class:'thin'});
+ [[300,791,712,82,'Address · fill'],[300,889,230,62,'Field'],[541,889,230,62,'Field'],[782,889,230,62,'Field'],[300,967,712,62,'Instructions · fill']].forEach(([x,y,w,h,l])=>{rr(X(x),Y(y),L(w),L(h),2,'slot');slotLabel(X(x),Y(y),L(w),L(h),l)});
+ /* aside */
+ rr(X(1056),Y(136),L(360),L(320),L(12),'obj');rr(X(1076),Y(176),L(320),L(132),2,'slot');slotLabel(X(1076),Y(176),L(320),L(132),'Price lines · hug');
+ rr(X(1076),Y(324),L(320),L(22),2,'slot');slotLabel(X(1076),Y(324),L(320),L(22),'Label');rr(X(1076),Y(354),L(230),L(40),L(6),'hug');slotLabel(X(1076),Y(354),L(230),L(40),'Coupon · flex');
+ rr(X(1314),Y(354),L(82),L(40),L(6),'hug');slotLabel(X(1314),Y(354),L(82),L(40),'Remove');rr(X(1076),Y(400),L(320),L(16),2,'slot');slotLabel(X(1076),Y(400),L(320),L(16),'Help / error');
+ nb(X(1404),Y(160),3);nb(X(1404),Y(338),4);
+ rr(X(1056),Y(472),L(360),L(218),L(12),'obj');rr(X(1076),Y(512),L(320),L(158),2,'slot');slotLabel(X(1076),Y(512),L(320),L(158),'Bill + send · hug');nb(X(1404),Y(496),5);
+ rr(X(1056),Y(706),L(360),L(84),L(12),'ph');slotLabel(X(1056),Y(706),L(360),L(84),'Notices · conditional');nb(X(1404),Y(720),6);
+ rr(X(1056),Y(806),L(360),L(72),L(12),'obj');rr(X(1072),Y(822),L(160),L(40),L(6),'hug');slotLabel(X(1072),Y(822),L(160),L(40),'Discard');rr(X(1240),Y(822),L(160),L(40),L(6),'hug');slotLabel(X(1240),Y(822),L(160),L(40),'Save');nb(X(1404),Y(820),7);
+ detailRef(X(656),Y(339),26,'Detail A',X(470),Y(531));detailRef(X(1236),Y(372),30,'Detail B',X(1440)+16,Y(372));
+ mk('line',{x1:X(1236),y1:Y(120),x2:X(1236),y2:Y(PH)+8,class:'cl'});
+ /* dims */
+ const ty=Y(0)-14;dimH(X(0),X(256),ty,Y(0),Y(0),'SB');dimH(X(256),X(280),ty,null,Y(24),'P1',{dy:-10});dimH(X(280),X(1032),ty,null,Y(136),'C1 · FLEX');
+ dimH(X(1032),X(1056),ty,Y(136),Y(136),'G1',{dy:-10});dimH(X(1056),X(1416),ty,null,Y(136),'C2');dimH(X(1416),X(1440),ty,null,Y(0),'P1',{dy:-10,dx:8});
+ dimH(X(280),X(1416),Y(PH)+18,Y(PH),Y(PH),'W = VW−SB−2·P1 ≤ MW',{below:true});
+ const rx=X(1440)+16;dimV(Y(456),Y(472),rx,X(1416),X(1416),'S3',{side:'r'});dimV(Y(690),Y(706),rx,X(1416),X(1416),'S3',{side:'r'});dimV(Y(790),Y(806),rx,X(1416),X(1416),'S3',{side:'r'});dimV(Y(806),Y(878),rx+30,X(1416),X(1416),'H2',{side:'r'});
+ dimV(Y(0),Y(136),rx+30,X(1440),X(1416),'T1 · STICKY ≥ LG',{side:'r'});
+ callout(X(656),Y(531),X(700),Y(531),'S4','',undefined);
+ title(X(720),Y(PH)+52,'Plan view · lg and up','Scale 0.6:1 · VW 1440 shown · heights hug');}
+
+/* mobile plan, below sm */
+{const k=.42,ox=70,oy=372,X=v=>ox+v*k,Y=v=>oy+v*k,L=v=>v*k,PH=1442;
+ rr(X(0),Y(0),L(375),L(PH),0,'obj');
+ [[24,76,'Header'],[120,400,'Services and parts'],[544,356,''],[924,216,'Price + coupon'],[1156,174,'Bill']].forEach(([y,h,l],i)=>{rr(X(16),Y(y),L(343),L(h),i?L(12):2,i?'obj':'slot');slotLabel(X(16),Y(y),L(343),L(h),l)});
+ slotLabel(X(16),Y(544),L(343),L(100),'Visit');
+ mk('rect',{x:X(0),y:Y(1330),width:L(375),height:L(112),class:'hs',fill:HAT});
+ rr(X(-6),Y(0),L(387),L(760),0,'env');tx(X(380)+6,Y(16),'Viewport','dts');
+ mk('rect',{x:X(0),y:Y(696),width:L(375),height:L(64),class:'hug'});slotLabel(X(0),Y(696),L(375),L(64),'Save bar · fixed');
+ dimH(X(0),X(375),Y(0)-14,Y(0),Y(0),'VW < 640');dimV(Y(696),Y(760),X(375)+18,X(375),X(375),'H2',{side:'r'});dimV(Y(1330),Y(PH),X(375)+18,X(375),X(375),'KO',{side:'r'});
+ title(X(187),1000,'Plan view · phone','Scale 0.42:1 · one column');}
+
+/* detail A: line row 0.75:1 */
+{const k=.75,ox=400-300*k,oy=880,X=v=>ox+v*k,Y=v=>oy+v*k,L=v=>v*k;
+ rr(X(300),Y(0),L(712),L(64),0,'thin');
+ [[312,360,'Name · flex'],[680,64,'Qty'],[752,96,'Unit price'],[856,96,'Line total'],[960,40,'×']].forEach(([x,w,l],i)=>{rr(X(x),Y(12),L(w),L(40),L(6),i>2?'slot':'hug');slotLabel(X(x),Y(12),L(w),L(40),l)});
+ const ay=Y(0)-12;dimH(X(312),X(672),ay,Y(12),Y(12),'FLEX',{c:'dts'});dimH(X(680),X(744),ay,Y(12),Y(12),'W1');dimH(X(752),X(848),ay,Y(12),Y(12),'W2');dimH(X(856),X(952),ay,Y(12),Y(12),'W3');dimH(X(960),X(1000),ay,Y(12),Y(12),'Z1');
+ dimH(X(672),X(680),Y(64)+14,Y(52),Y(52),'S6',{below:true});dimH(X(300),X(312),Y(64)+14,Y(64),Y(52),'S5',{below:true,dx:-8});
+ dimV(Y(0),Y(12),X(1012)+14,X(1000),X(1000),'S5',{side:'r'});dimV(Y(12),Y(52),X(1012)+14,X(1000),X(1000),'H1',{side:'r'});dimV(Y(0),Y(64),X(1012)+36,X(1012),X(1012),'H3',{side:'r'});
+ title(X(656),1012,'Detail A · line row','Scale 0.75:1 · stacks below sm');}
+
+/* detail B: coupon field 1:1 */
+{const ox=1070,oy=862,X=v=>ox+v,Y=v=>oy+v;
+ rr(X(0),Y(0),120,14,2,'slot');slotLabel(X(0),Y(0),120,14,'Label slot','l');
+ rr(X(0),Y(22),230,40,6,'hug');slotLabel(X(0),Y(22),230,40,'Input · flex');rr(X(238),Y(22),82,40,6,'hug');slotLabel(X(238),Y(22),82,40,'Remove · hug');
+ rr(X(0),Y(68),320,16,2,'slot');slotLabel(X(0),Y(68),320,16,'Help or error slot · fill','l');
+ dimV(Y(14),Y(22),X(-14),X(0),X(0),'S7',{side:'l'});dimV(Y(22),Y(62),X(-14),X(0),X(0),'H1',{side:'l'});dimV(Y(62),Y(68),X(-14),X(0),X(0),'S8',{side:'l'});
+ dimH(X(230),X(238),Y(22)-8,Y(22),Y(22),'S6',{dy:-2});rad(X(320),Y(62),6,'br','R3',16);
+ title(X(160),1012,'Detail B · coupon field','Scale 1:1 · label above, help below');}
+
+{let y=table(1426,86,'Layout',TBL.layout);y=table(1426,y,'Spacing',TBL.spacing);y=table(1426,y,'Size',TBL.size);table(1426,y,'Radius',TBL.radius);}
+})();
+</script>
+</body>
+</html>

@@ -9,13 +9,15 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import Index from "./pages/Index";
 import { ServiceCityOrItem, ServiceTypeRedirect } from "./pages/ServiceRoute";
 import Cart from "./pages/Cart";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminBookings from "./pages/admin/AdminBookings";
-import AdminServices from "./pages/admin/AdminServices";
-import AdminTechnicians from "./pages/admin/AdminTechnicians";
-import AdminRatings from "./pages/admin/AdminRatings";
-import AdminAnalytics from "./pages/admin/AdminAnalytics";
-import AdminSettings from "./pages/admin/AdminSettings";
+// Admin pages load on demand, so public visitors never download them.
+const AdminDashboard = React.lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminBookings = React.lazy(() => import("./pages/admin/AdminBookings"));
+const AdminBookingEdit = React.lazy(() => import("./pages/admin/AdminBookingEdit"));
+const AdminServices = React.lazy(() => import("./pages/admin/AdminServices"));
+const AdminTechnicians = React.lazy(() => import("./pages/admin/AdminTechnicians"));
+const AdminRatings = React.lazy(() => import("./pages/admin/AdminRatings"));
+const AdminAnalytics = React.lazy(() => import("./pages/admin/AdminAnalytics"));
+const AdminSettings = React.lazy(() => import("./pages/admin/AdminSettings"));
 import Payment from "./pages/Payment";
 import BookingSuccess from "./pages/BookingSuccess";
 import Auth from "./pages/Auth";
@@ -44,6 +46,7 @@ const App = () => (
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <ScrollToTop />
             <FestiveTheme />
+            <React.Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/services/:serviceType" element={<ServiceTypeRedirect />} />
@@ -64,6 +67,7 @@ const App = () => (
               
               {/* Admin Routes */}              <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/bookings" element={<AdminBookings />} />
+              <Route path="/admin/bookings/:bookingId" element={<AdminBookingEdit />} />
               <Route path="/admin/services" element={<AdminServices />} />
               <Route path="/admin/technicians" element={<AdminTechnicians />} />
               <Route path="/admin/ratings" element={<AdminRatings />} />
@@ -73,6 +77,7 @@ const App = () => (
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </React.Suspense>
           </BrowserRouter>
         </CartProvider>
       </AuthProvider>

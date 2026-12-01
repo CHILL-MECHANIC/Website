@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useToast } from '@/hooks/use-toast';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
-import { EditBookingDialog } from '@/components/admin/EditBookingDialog';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow
 } from '@/components/ui/table';
@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger
 } from '@/components/ui/tooltip';
@@ -58,6 +59,8 @@ interface Profile {
   phone: string | null;
   email: string | null;
   address: string | null;
+  address_line2?: string | null;
+  pincode?: string | null;
 }
 
 interface BookingItem {
@@ -98,6 +101,12 @@ type SourceFilter = 'all' | 'admin' | 'customer';
 // request must reject rather than hang the modal open forever.
 const SMS_REQUEST_TIMEOUT_MS = 15000;
 
+/** Smallest (fill '0') or largest (fill 'f') uuid starting with a hex prefix. */
+const uuidFrom = (prefix: string, fill: '0' | 'f') => {
+  const h = prefix.padEnd(32, fill);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+
 export default function AdminBookings() {
   const { toast } = useToast();
   const { isAdmin, loading: adminLoading } = useAdmin();
@@ -107,7 +116,6 @@ export default function AdminBookings() {
   const [bookings, setBookings] = useState<BookingWithDetails[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [customers, setCustomers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -143,7 +151,36 @@ export default function AdminBookings() {
     landmark: '',
     pincode: ''
   });
-  
+
+  // Create Booking: customer lookup by phone. Only the typed number is searched,
+  // so the page never loads the whole customer table.
+  const [customerMatches, setCustomerMatches] = useState<Profile[]>([]);
+  const [customerLookup, setCustomerLookup] = useState<'idle' | 'loading' | 'done'>('idle');
+  useEffect(() => {
+    const digits = newBooking.customerPhone;
+    if (newBooking.customerId || digits.length < 4) {
+      setCustomerMatches([]);
+      setCustomerLookup('idle');
+      return;
+    }
+    let cancelled = false;
+    setCustomerLookup('loading');
+    // A full 10-digit number searches at once; a partial one waits for a pause in typing.
+    const timer = setTimeout(async () => {
+      const db = supabase as unknown as SupabaseClient;
+      const { data, error } = await db
+        .from('profiles')
+        .select('user_id, full_name, phone, email, address, address_line2, pincode')
+        .ilike('phone', `%${digits}%`)
+        .limit(5);
+      if (cancelled) return;
+      if (error) console.error('Customer lookup failed:', error);
+      setCustomerMatches((data || []) as Profile[]);
+      setCustomerLookup('done');
+    }, digits.length === 10 ? 0 : 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [newBooking.customerPhone, newBooking.customerId]);
+
   // Real-time state
   const [newBookingAlert, setNewBookingAlert] = useState(false);
   const [newBookingsCount, setNewBookingsCount] = useState(0);
@@ -154,7 +191,6 @@ export default function AdminBookings() {
   const [recomplaining, setRecomplaining] = useState(false);
 
   // Edit booking dialog (open when an id is set)
-  const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
 
   // Stats
   const [stats, setStats] = useState({
@@ -173,166 +209,109 @@ export default function AdminBookings() {
     }
   }, [isAdmin, adminLoading, navigate]);
 
-  // Fetch bookings with separate queries to avoid join issues
+  // ===== Loading =====
+  // One page of PAGE_SIZE bookings, then its customers, lines and technicians in one parallel round.
+  // Search runs on the server (debounced), so it covers every booking, not just the loaded page.
+  const PAGE_SIZE = 50;
+  const [page, setPage] = useState(0);
+  const [totalMatching, setTotalMatching] = useState(0);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+  // A new search or filter starts again at the first page.
+  useEffect(() => { setPage(0); }, [debouncedSearch, statusFilter, sourceFilter, dateFilter]);
+
+  // Header counts are unfiltered: load them on open and after changes, not on every filter or page change.
+  const fetchStats = useCallback(async () => {
+    const countFor = (status?: string | string[]) => {
+      let q = supabase.from('bookings').select('id', { count: 'exact', head: true });
+      if (Array.isArray(status)) q = q.in('status', status);
+      else if (status) q = q.eq('status', status);
+      return q;
+    };
+    const [total, pending, assigned, inProgress, completed, cancelled] = await Promise.all([
+      countFor(), countFor('pending'), countFor('assigned'), countFor(['in_progress', 'accepted']), countFor('completed'), countFor('cancelled'),
+    ]);
+    setStats({
+      total: total.count || 0, pending: pending.count || 0, assigned: assigned.count || 0,
+      inProgress: inProgress.count || 0, completed: completed.count || 0, cancelled: cancelled.count || 0,
+    });
+  }, []);
+
   const fetchBookings = useCallback(async () => {
     setLoading(true);
     try {
-      // Step 1: Fetch stats via count queries (avoids Supabase's default 1000-row cap)
-      const countFor = (status?: string | string[]) => {
-        let q = supabase.from('bookings').select('*', { count: 'exact', head: true });
-        if (Array.isArray(status)) q = q.in('status', status);
-        else if (status) q = q.eq('status', status);
-        return q;
-      };
+      // Untyped handle (as in AdminBookingEdit): the generated types lack created_by_admin and
+      // reassigning the typed builder hits TS2589. Regenerate the types to drop this.
+      const db = supabase as unknown as SupabaseClient;
+      let query = db.from('bookings').select('*', { count: 'exact' }).order('created_at', { ascending: false });
+      if (statusFilter !== 'all') query = query.eq('status', statusFilter);
+      if (sourceFilter === 'admin') query = query.eq('created_by_admin', true);
+      else if (sourceFilter === 'customer') query = query.not('created_by_admin', 'is', true);
+      if (dateFilter) query = query.eq('booking_date', dateFilter);
 
-      const [
-        totalRes,
-        pendingRes,
-        assignedRes,
-        inProgressRes,
-        completedRes,
-        cancelledRes
-      ] = await Promise.all([
-        countFor(),
-        countFor('pending'),
-        countFor('assigned'),
-        countFor(['in_progress', 'accepted']),
-        countFor('completed'),
-        countFor('cancelled')
+      const q = debouncedSearch;
+      if (q) {
+        // Customer name or phone, service or part name, or the short booking id (#1a2b3c4d).
+        const like = `%${q.replace(/[%_,()*]/g, ' ')}%`;
+        const [people, lines] = await Promise.all([
+          db.from('profiles').select('user_id').or(`full_name.ilike.${like},phone.ilike.${like}`).limit(100),
+          db.from('booking_items').select('booking_id').ilike('service_name', like).limit(200),
+        ]);
+        if (people.error) throw people.error;
+        if (lines.error) throw lines.error;
+        const conds: string[] = [];
+        const userIds = [...new Set((people.data || []).map((p: { user_id: string }) => p.user_id))];
+        const lineIds = [...new Set((lines.data || []).map((i: { booking_id: string }) => i.booking_id))];
+        if (userIds.length) conds.push(`user_id.in.(${userIds.join(',')})`);
+        if (lineIds.length) conds.push(`id.in.(${lineIds.join(',')})`);
+        // uuids sort like their hex text, so an id prefix is a range.
+        const hex = q.replace(/^#/, '').toLowerCase();
+        if (/^[0-9a-f]{4,8}$/.test(hex)) conds.push(`and(id.gte.${uuidFrom(hex, '0')},id.lte.${uuidFrom(hex, 'f')})`);
+        if (!conds.length) {
+          setBookings([]);
+          setTotalMatching(0);
+          return;
+        }
+        query = query.or(conds.join(','));
+      }
+
+      const from = page * PAGE_SIZE;
+      const { data: bookingsData, count, error: bookingsError } = await query.range(from, from + PAGE_SIZE - 1);
+      if (bookingsError) throw bookingsError;
+      setTotalMatching(count || 0);
+      const rows = bookingsData || [];
+
+      const userIds = [...new Set(rows.map(b => b.user_id).filter(Boolean))] as string[];
+      const technicianIds = [...new Set(rows.map(b => b.technician_id).filter(Boolean))] as string[];
+      const bookingIds = rows.map(b => b.id as string);
+      const none = Promise.resolve({ data: [], error: null });
+      const [profilesRes, itemsRes, techniciansRes] = await Promise.all([
+        userIds.length ? supabase.from('profiles').select('user_id, full_name, phone, email, address').in('user_id', userIds) : none,
+        bookingIds.length ? supabase.from('booking_items').select('*').in('booking_id', bookingIds) : none,
+        technicianIds.length ? supabase.from('technicians').select('*').in('id', technicianIds) : none,
       ]);
+      const relatedError = profilesRes.error || itemsRes.error || techniciansRes.error;
+      if (relatedError) throw relatedError;
 
-      // Step 2: Fetch filtered bookings based on selected filters
-      let query = supabase
-        .from('bookings')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (statusFilter !== 'all') {
-        query = query.eq('status', statusFilter);
-      }
-
-      if (sourceFilter === 'admin') {
-        query = query.eq('created_by_admin', true);
-      } else if (sourceFilter === 'customer') {
-        query = query.or('created_by_admin.is.null,created_by_admin.eq.false');
-      }
-
-      if (dateFilter) {
-        query = query.eq('booking_date', dateFilter);
-      }
-
-      const { data: bookingsData, error: bookingsError } = await query;
-
-      if (bookingsError) {
-        console.error('Bookings fetch error:', bookingsError);
-        throw bookingsError;
-      }
-
-      if (!bookingsData || bookingsData.length === 0) {
-        setBookings([]);
-        setStats({ total: 0, pending: 0, assigned: 0, inProgress: 0, completed: 0, cancelled: 0 });
-        setLoading(false);
-        return;
-      }
-
-      // Step 2: Fetch related data separately
-      const userIds = [...new Set(bookingsData.map(b => b.user_id).filter(Boolean))];
-      const technicianIds = [...new Set(bookingsData.map(b => b.technician_id).filter(Boolean))] as string[];
-      const bookingIds = bookingsData.map(b => b.id);
-
-      // Batch size for all queries to avoid URL length limits
-      const BATCH_SIZE = 50;
-
-      // Fetch profiles in batches to avoid URL length limits
-      let profilesData: Profile[] = [];
-      for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
-        const batch = userIds.slice(i, i + BATCH_SIZE);
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('user_id, full_name, phone, email, address')
-          .in('user_id', batch);
-        if (error) {
-          console.error('Profiles batch fetch error:', error);
-          throw error;
-        }
-        if (data) profilesData = profilesData.concat(data as Profile[]);
-      }
-
-      // Fetch booking items in batches to avoid URL length limits
-      let itemsData: BookingItem[] = [];
-      for (let i = 0; i < bookingIds.length; i += BATCH_SIZE) {
-        const batch = bookingIds.slice(i, i + BATCH_SIZE);
-        const { data, error } = await supabase
-          .from('booking_items')
-          .select('*')
-          .in('booking_id', batch);
-        if (error) {
-          console.error('Booking items batch fetch error:', error);
-          throw error;
-        }
-        if (data) itemsData = itemsData.concat(data as BookingItem[]);
-      }
-
-      // Fetch technicians in batches to avoid URL length limits
-      let techniciansData: Technician[] = [];
-      for (let i = 0; i < technicianIds.length; i += BATCH_SIZE) {
-        const batch = technicianIds.slice(i, i + BATCH_SIZE);
-        const { data, error } = await supabase
-          .from('technicians')
-          .select('*')
-          .in('id', batch);
-        if (error) {
-          console.error('Technicians batch fetch error:', error);
-          throw error;
-        }
-        if (data) techniciansData = techniciansData.concat(data as Technician[]);
-      }
-
-      // Step 3: Combine data
-      const profilesMap = new Map((profilesData || []).map(p => [p.user_id, p]));
-      const techniciansMap = new Map(techniciansData.map(t => [t.id, t]));
+      const profilesMap = new Map(((profilesRes.data || []) as Profile[]).map(p => [p.user_id, p]));
+      const techniciansMap = new Map(((techniciansRes.data || []) as Technician[]).map(t => [t.id, t]));
       const itemsMap = new Map<string, BookingItem[]>();
-      
-      (itemsData || []).forEach(item => {
-        const existing = itemsMap.get(item.booking_id) || [];
-        existing.push(item as BookingItem);
-        itemsMap.set(item.booking_id, existing);
+      ((itemsRes.data || []) as BookingItem[]).forEach(item => {
+        itemsMap.set(item.booking_id, [...(itemsMap.get(item.booking_id) || []), item]);
       });
 
-      const enrichedBookings: BookingWithDetails[] = bookingsData.map(booking => ({
+      setBookings(rows.map(booking => ({
         ...booking,
-        notes: (booking as any).notes || null,
-        assigned_at: (booking as any).assigned_at || null,
-        service_address: (booking as any).service_address || null,
-        customer: profilesMap.get(booking.user_id) as Profile | undefined,
+        notes: booking.notes || null,
+        assigned_at: booking.assigned_at || null,
+        service_address: booking.service_address || null,
+        customer: profilesMap.get(booking.user_id),
         items: itemsMap.get(booking.id) || [],
-        technician: booking.technician_id ? techniciansMap.get(booking.technician_id) : undefined
-      }));
-
-      // Apply search filter
-      let filtered = enrichedBookings;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        filtered = enrichedBookings.filter(b => 
-          b.customer?.full_name?.toLowerCase().includes(q) ||
-          b.customer?.phone?.includes(q) ||
-          b.items?.some(item => item.service_name?.toLowerCase().includes(q)) ||
-          b.id.toLowerCase().includes(q)
-        );
-      }
-
-      setBookings(filtered);
-
-      // Stats from count queries (unfiltered)
-      setStats({
-        total: totalRes.count || 0,
-        pending: pendingRes.count || 0,
-        assigned: assignedRes.count || 0,
-        inProgress: inProgressRes.count || 0,
-        completed: completedRes.count || 0,
-        cancelled: cancelledRes.count || 0
-      });
-
+        technician: booking.technician_id ? techniciansMap.get(booking.technician_id) : undefined,
+      })) as BookingWithDetails[]);
       setNewBookingAlert(false);
       setNewBookingsCount(0);
     } catch (error: any) {
@@ -345,7 +324,10 @@ export default function AdminBookings() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, sourceFilter, dateFilter, searchQuery, toast]);
+  }, [statusFilter, sourceFilter, dateFilter, debouncedSearch, page, toast]);
+
+  /** The page and the header counts, after this admin changes something. */
+  const refreshAll = useCallback(() => { fetchBookings(); fetchStats(); }, [fetchBookings, fetchStats]);
 
   // Fetch technicians
   const fetchTechnicians = async () => {
@@ -380,65 +362,36 @@ export default function AdminBookings() {
     }
   }, []);
 
-  // Fetch customers (profiles)
-  const fetchCustomers = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('user_id, full_name, phone, email, address')
-        .order('full_name');
-
-      if (error) throw error;
-      setCustomers((data || []) as Profile[]);
-    } catch (error) {
-      console.error('Error fetching customers:', error);
-    }
-  };
-
-  // Initial fetch and real-time subscription
+  // Realtime: a burst of changes (a technician moving a job through its statuses, a bulk edit)
+  // becomes one reload of the current page and counts, 1.5 s after the last event.
+  const refreshRef = useRef(refreshAll);
+  useEffect(() => { refreshRef.current = refreshAll; }, [refreshAll]);
   useEffect(() => {
-    fetchBookings();
+    fetchStats();
     fetchTechnicians();
     fetchServices();
-    fetchCustomers();
 
-    // Real-time subscription
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refreshSoon = () => { clearTimeout(timer); timer = setTimeout(() => refreshRef.current(), 1500); };
     const channel = supabase
       .channel('admin-bookings-realtime')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'bookings' },
-        (payload) => {
-          console.log('New booking:', payload);
-          setNewBookingAlert(true);
-          setNewBookingsCount(prev => prev + 1);
-          
-          toast({
-            title: '🔔 New Booking Received!',
-            description: 'A new booking has been created.',
-          });
-          
-          setTimeout(() => fetchBookings(), 1000);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'bookings' },
-        () => {
-          fetchBookings();
-        }
-      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, () => {
+        setNewBookingAlert(true);
+        setNewBookingsCount(prev => prev + 1);
+        toast({ title: '🔔 New Booking Received!', description: 'A new booking has been created.' });
+        refreshSoon();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, refreshSoon)
       .subscribe();
 
     return () => {
+      clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, []);
 
-  // Re-fetch when filters change
-  useEffect(() => {
-    fetchBookings();
-  }, [statusFilter, sourceFilter, dateFilter, fetchBookings]);
+  // Load the page whenever the filters, search or page change (and on open).
+  useEffect(() => { void fetchBookings(); }, [fetchBookings]);
 
   // Single path for every admin-triggered SMS. /api/sms/send already cleans and
   // validates the number, so don't duplicate that here. Surfaces failures instead
@@ -539,6 +492,7 @@ export default function AdminBookings() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
           },
           body: JSON.stringify({
             bookingId: selectedBooking.id,
@@ -567,7 +521,7 @@ export default function AdminBookings() {
       setSelectedBooking(null);
       setSelectedTechnician('');
       setAdminNotes('');
-      fetchBookings();
+      refreshAll();
       fetchTechnicians();
     } catch (error: any) {
       console.error('Assignment error:', error);
@@ -742,9 +696,8 @@ Happy Appliances, Happier Homes`,
         pincode: ''
       });
       setCreateModalOpen(false);
-      fetchBookings();
+      refreshAll();
       fetchTechnicians();
-      fetchCustomers();
     } catch (error: any) {
       console.error('Create booking error:', error);
       toast({
@@ -786,7 +739,7 @@ Thank you for choosing Chill Mechanic.`,
         description: 'Booking marked as completed.',
       });
 
-      fetchBookings();
+      refreshAll();
     } catch (error: any) {
       toast({
         title: 'Error',
@@ -842,7 +795,7 @@ Happy Appliances, Happier Homes`,
         description: `Booking status changed to ${newStatus}`,
       });
 
-      fetchBookings();
+      refreshAll();
     } catch (error: any) {
       toast({
         title: 'Error',
@@ -865,27 +818,38 @@ Happy Appliances, Happier Homes`,
     }
   };
 
-  // Handle customer selection in create modal
-  const handleCustomerSelect = (customerId: string) => {
-    if (customerId === 'new') {
-      setNewBooking(prev => ({
-        ...prev,
-        customerId: '',
-        customerName: '',
-        customerPhone: ''
-      }));
-    } else {
-      const customer = customers.find(c => c.user_id === customerId);
-      if (customer) {
-        setNewBooking(prev => ({
-          ...prev,
-          customerId: customer.user_id,
-          customerName: customer.full_name || '',
-          customerPhone: customer.phone || ''
-        }));
-      }
-    }
+  // Create modal: picking a lookup match fills name, phone and the saved address.
+  const selectCustomer = (customer: Profile) => {
+    const pin = (customer.pincode || '').replace(/\D/g, '').slice(0, 6);
+    setNewBooking(prev => ({
+      ...prev,
+      customerId: customer.user_id,
+      customerName: customer.full_name || '',
+      customerPhone: customer.phone || '',
+      streetArea: [customer.address, customer.address_line2].filter(Boolean).join(', ') || prev.streetArea,
+      pincode: pin || prev.pincode,
+    }));
   };
+
+  // Typing a number keeps only digits; a pasted "+91 98765 43210" becomes its last 10.
+  const handleCustomerPhoneChange = (value: string) => {
+    const digits = value.replace(/\D/g, '');
+    setNewBooking(prev => ({
+      ...prev,
+      customerId: '',
+      customerPhone: digits.length > 10 ? digits.slice(-10) : digits,
+    }));
+  };
+
+  const clearSelectedCustomer = () => {
+    setNewBooking(prev => ({ ...prev, customerId: '', customerName: '', customerPhone: '' }));
+  };
+
+  // A full number with no match is a new customer. If it matches, the admin must pick
+  // the match, so the same phone never gets a second profile.
+  const isNewCustomer = !newBooking.customerId && newBooking.customerPhone.length === 10
+    && customerLookup === 'done' && customerMatches.length === 0;
+  const customerReady = !!newBooking.customerId || isNewCustomer;
 
   // Returns true if current time is within 10 days of the given timestamp
   const isWithin10Days = (createdAt: string): boolean => {
@@ -918,7 +882,7 @@ Happy Appliances, Happier Homes`,
 
       setRecomplaintModalOpen(false);
       setRecomplaintBooking(null);
-      fetchBookings();
+      refreshAll();
     } catch (error: any) {
       toast({
         title: 'Error',
@@ -951,14 +915,14 @@ Happy Appliances, Happier Homes`,
   };
 
   // Get payment badge
+  // One line, same width for every status, so the column stays aligned.
   const getPaymentBadge = (status: string) => {
-    if (status === 'paid') {
-      return <Badge className="bg-green-100 text-green-800">Paid</Badge>;
-    }
-    if (status === 'pending') {
-      return <Badge className="bg-orange-100 text-orange-800">Pending</Badge>;
-    }
-    return <Badge className="bg-gray-100 text-gray-800">{status}</Badge>;
+    const [label, color] =
+      status === 'paid' ? ['Paid', 'bg-green-100 text-green-800'] :
+      status === 'pending' ? ['Pending', 'bg-orange-100 text-orange-800'] :
+      status === 'pay_later' ? ['Pay Later', 'bg-blue-100 text-blue-800'] :
+      [status, 'bg-gray-100 text-gray-800'];
+    return <Badge className={`${color} min-w-[5.5rem] justify-center whitespace-nowrap`}>{label}</Badge>;
   };
 
   // Show loading while checking admin
@@ -992,7 +956,7 @@ Happy Appliances, Happier Homes`,
               <Plus className="w-4 h-4 mr-2" />
               Create Booking
             </Button>
-            <Button onClick={fetchBookings} variant="outline">
+            <Button onClick={refreshAll} variant="outline">
               <RefreshCw className="w-4 h-4 mr-2" />
               Refresh
             </Button>
@@ -1210,13 +1174,7 @@ Happy Appliances, Happier Homes`,
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setEditingBookingId(booking.id)}
-                          title="Edit Booking"
-                          aria-label="Edit booking"
-                        >
+                        <Button size="sm" variant="outline" title="Edit booking, add services or parts" aria-label="Edit booking" onClick={() => navigate(`/admin/bookings/${booking.id}`)}>
                           <Pencil className="w-4 h-4" />
                         </Button>
 
@@ -1319,6 +1277,17 @@ Happy Appliances, Happier Homes`,
                 )}
               </TableBody>
             </Table>
+            {totalMatching > PAGE_SIZE && (
+              <div className="flex items-center justify-between gap-3 border-t px-4 py-3 text-sm text-gray-600">
+                <span className="tabular-nums">
+                  {page * PAGE_SIZE + 1}-{Math.min((page + 1) * PAGE_SIZE, totalMatching)} of {totalMatching}
+                </span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage(p => p - 1)}>Previous</Button>
+                  <Button variant="outline" size="sm" disabled={(page + 1) * PAGE_SIZE >= totalMatching || loading} onClick={() => setPage(p => p + 1)}>Next</Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1444,44 +1413,88 @@ Happy Appliances, Happier Homes`,
             </DialogHeader>
             
             <div className="space-y-4 py-4">
-              {/* Customer Selection */}
+              {/* Customer: look up by mobile number */}
               <div>
-                <Label className="mb-2 block">Customer *</Label>
-                <Select onValueChange={handleCustomerSelect}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select existing or new customer" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="new">+ New Customer</SelectItem>
-                    {customers.map((customer) => (
-                      <SelectItem key={customer.user_id} value={customer.user_id}>
-                        {customer.full_name || customer.phone} - {customer.phone}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="customer-phone" className="mb-2 block">Customer mobile *</Label>
+                {newBooking.customerId ? (
+                  <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium truncate">{newBooking.customerName || 'Unnamed customer'}</div>
+                      <div className="font-mono text-sm text-muted-foreground tabular-nums">{newBooking.customerPhone}</div>
+                      {newBooking.streetArea && (
+                        <div className="mt-1 text-sm text-muted-foreground line-clamp-2">{newBooking.streetArea}</div>
+                      )}
+                    </div>
+                    <Button type="button" variant="ghost" size="sm" onClick={clearSelectedCustomer}>Change</Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id="customer-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="10-digit mobile number"
+                        className="pl-9 font-mono tabular-nums"
+                        value={newBooking.customerPhone}
+                        onChange={(e) => handleCustomerPhoneChange(e.target.value)}
+                        aria-describedby="customer-phone-hint"
+                      />
+                    </div>
+
+                    {customerLookup === 'loading' && (
+                      <div className="mt-2 space-y-2 rounded-md border p-3" aria-busy="true">
+                        <Skeleton className="h-4 w-2/3" />
+                        <Skeleton className="h-3 w-1/2" />
+                      </div>
+                    )}
+
+                    {customerLookup === 'done' && customerMatches.length > 0 && (
+                      <ul className="mt-2 divide-y overflow-hidden rounded-md border" aria-label="Matching customers">
+                        {customerMatches.map((c) => (
+                          <li key={c.user_id}>
+                            <button
+                              type="button"
+                              onClick={() => selectCustomer(c)}
+                              className="w-full px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                            >
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="truncate font-medium">{c.full_name || 'Unnamed customer'}</span>
+                                <span className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums">{c.phone}</span>
+                              </div>
+                              {(c.address || c.address_line2) && (
+                                <div className="mt-0.5 truncate text-sm text-muted-foreground">
+                                  {[c.address, c.address_line2].filter(Boolean).join(', ')}
+                                </div>
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <p id="customer-phone-hint" className="mt-1.5 text-xs text-muted-foreground" aria-live="polite">
+                      {customerLookup === 'idle' && 'Type at least 4 digits to find an existing customer.'}
+                      {customerLookup === 'done' && customerMatches.length > 0 && 'Select the customer to fill in their details.'}
+                      {customerLookup === 'done' && customerMatches.length === 0 && newBooking.customerPhone.length < 10 && 'No match yet. Enter the full 10-digit number.'}
+                      {isNewCustomer && 'No customer with this number. A new profile will be created.'}
+                    </p>
+                  </>
+                )}
               </div>
 
-              {/* New Customer Fields */}
-              {!newBooking.customerId && (
-                <>
-                  <div>
-                    <Label className="mb-2 block">Customer Name</Label>
-                    <Input
-                      placeholder="Enter customer name"
-                      value={newBooking.customerName}
-                      onChange={(e) => setNewBooking(prev => ({ ...prev, customerName: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Label className="mb-2 block">Customer Phone *</Label>
-                    <Input
-                      placeholder="10-digit phone number"
-                      value={newBooking.customerPhone}
-                      onChange={(e) => setNewBooking(prev => ({ ...prev, customerPhone: e.target.value }))}
-                    />
-                  </div>
-                </>
+              {isNewCustomer && (
+                <div>
+                  <Label htmlFor="customer-name" className="mb-2 block">Customer name</Label>
+                  <Input
+                    id="customer-name"
+                    placeholder="Enter customer name"
+                    value={newBooking.customerName}
+                    onChange={(e) => setNewBooking(prev => ({ ...prev, customerName: e.target.value }))}
+                  />
+                </div>
               )}
 
               {/* Service Address */}
@@ -1624,7 +1637,8 @@ Happy Appliances, Happier Homes`,
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="pending">Pending (Pay Later)</SelectItem>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="pay_later">Pay Later</SelectItem>
                     <SelectItem value="paid">Paid (Received)</SelectItem>
                   </SelectContent>
                 </Select>
@@ -1648,7 +1662,7 @@ Happy Appliances, Happier Homes`,
               </Button>
               <Button 
                 onClick={createBookingManually} 
-                disabled={creating || !newBooking.customerPhone || !newBooking.serviceId || !newBooking.bookingDate || !newBooking.bookingTime || !newBooking.pincode || newBooking.pincode.length !== 6}
+                disabled={creating || !customerReady || !newBooking.serviceId || !newBooking.bookingDate || !newBooking.bookingTime || !newBooking.pincode || newBooking.pincode.length !== 6}
                 className="bg-green-600 hover:bg-green-700"
               >
                 {creating ? (
@@ -1717,12 +1731,6 @@ Happy Appliances, Happier Homes`,
             </div>
           </DialogContent>
         </Dialog>
-
-        <EditBookingDialog
-          bookingId={editingBookingId}
-          onOpenChange={(open) => { if (!open) setEditingBookingId(null); }}
-          onSaved={fetchBookings}
-        />
       </main>
     </div>
   );

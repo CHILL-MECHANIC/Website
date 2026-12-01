@@ -10,6 +10,9 @@ import profileRoutes from './routes/profile';
 import bookingRoutes from './routes/booking';
 import paymentRoutes from './routes/payment';
 import adminRoutes from './routes/admin';
+// The production Vercel function, run as-is so local and production share one copy of the billing code.
+// Express req/res cover what it uses (query, body, headers, status/json/setHeader/end).
+import adminBookingHandler from '../../api/admin/booking';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -50,6 +53,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/booking', bookingRoutes);
 app.use('/api/payment', paymentRoutes);
+app.all('/api/admin/booking', (req, res) => adminBookingHandler(req as any, res as any));
 app.use('/api/admin', adminRoutes);
 
 // Error handling

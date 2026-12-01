@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RateCardPanel } from "@/components/admin/RateCardPanel";
 
 export default function AdminServices() {
   const { isAdmin, loading } = useAdmin();
@@ -244,6 +246,17 @@ export default function AdminServices() {
             </Dialog>
           </div>
 
+          <Tabs defaultValue="services">
+          <TabsList className="mb-4">
+            <TabsTrigger value="services">Services</TabsTrigger>
+            <TabsTrigger value="parts">Parts rate card</TabsTrigger>
+          </TabsList>
+          <TabsContent value="parts">
+            <Card>
+              <CardContent className="pt-6"><RateCardPanel /></CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="services">
           <Card>
             <CardHeader>
               <CardTitle>All Services</CardTitle>
@@ -288,6 +301,8 @@ export default function AdminServices() {
               </Table>
             </CardContent>
           </Card>
+          </TabsContent>
+          </Tabs>
         </div>
       </main>
     </div>

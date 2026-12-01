@@ -4,6 +4,9 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import axios from 'axios';
 import Razorpay from 'razorpay';
+import { getBill } from './_lib/balance.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ===== INLINED AUTH HELPERS =====
 interface AuthUser {
@@ -126,7 +129,9 @@ export const settleOrderFromRazorpay = async (
   razorpay: Pick<Razorpay, 'orders'> = createRazorpayInstance()
 ): Promise<boolean> => {
   const { items } = await razorpay.orders.fetchPayments(orderId);
-  const paid = items.find((p) => p.status === 'captured' || p.status === 'authorized');
+  // Only captured money counts. An "authorized" payment that is never captured is refunded by
+  // Razorpay after a few days, so treating it as paid would leave a booking wrongly settled.
+  const paid = items.find((p) => p.status === 'captured');
   if (!paid) return false;
 
   await supabase
@@ -287,6 +292,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (status && status !== 'all') {
           query = query.eq('status', status);
         }
+        if (typeof req.query.bookingId === 'string' && req.query.bookingId) {
+          query = query.eq('booking_id', req.query.bookingId);
+        }
 
         const { data: payments, error, count } = await query;
 
@@ -345,7 +353,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      return res.status(400).json({ success: false, message: 'Invalid action. Use ?action=health or ?action=history' });
+      // ACTION: booking-balance - the bill for one of the caller's bookings. Owner only; anyone else
+      // gets 404 so a booking id never confirms that a booking exists.
+      if (action === 'booking-balance') {
+        const { user, error: authError } = verifyAuthToken(req.headers.authorization);
+        if (!user) return res.status(401).json({ success: false, message: authError || 'Authorization required' });
+        const bookingId = String(req.query.bookingId || '');
+        if (!UUID.test(bookingId)) return res.status(400).json({ success: false, message: 'Booking ID required' });
+
+        const supabase = createSupabaseAdmin();
+        const { data: owner, error: ownerError } = await supabase.from('bookings').select('user_id').eq('id', bookingId).maybeSingle();
+        if (ownerError) throw new Error(ownerError.message);
+        if (!owner || owner.user_id !== user.id) return res.status(404).json({ success: false, message: 'Booking not found' });
+
+        const bill = await getBill(supabase, bookingId);
+        if (!bill) return res.status(404).json({ success: false, message: 'Booking not found' });
+        const { userId: _owner, ...balance } = bill;
+        return res.status(200).json({ success: true, balance });
+      }
+
+      return res.status(400).json({ success: false, message: 'Invalid action. Use ?action=health, history or booking-balance' });
     }
 
     // ===== POST ENDPOINTS =====
@@ -359,8 +386,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const userId = user.id;
       const phone = user.phone;
 
-      // ACTION: create-order
-      if (action === 'create-order') {
+      // ACTION: create-order (and create-parts-order, the same thing): charges what is due on the booking,
+      // final_amount - paid, as computed by getBill(). Nothing about money comes from the request.
+      if (action === 'create-order' || action === 'create-parts-order') {
         // Validate configuration
         const razorpayValidation = validateRazorpayConfig();
         if (!razorpayValidation.valid) {
@@ -379,8 +407,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
         }
 
+        // No `amount` here: the request's amount is never used.
         const {
-          amount: clientAmount,
           serviceName,
           serviceType,
           bookingId,
@@ -395,42 +423,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         } = req.body || {};
 
         // The amount charged comes from the booking row (computed on the server in booking/create,
-        // including any bundle discount), never from the request. A request without bookingId still
-        // uses the client amount: that path is not safe and is listed in the security notes.
-        let amount = clientAmount;
-        if (bookingId) {
-          const { data: ownBooking } = await createSupabaseAdmin()
-            .from('bookings')
-            .select('final_amount, payment_status, status, user_id')
-            .eq('id', bookingId)
-            .maybeSingle();
-          if (!ownBooking || ownBooking.user_id !== userId) {
-            return res.status(404).json({ success: false, message: 'Booking not found' });
-          }
-          if (ownBooking.payment_status === 'paid' || ownBooking.status === 'cancelled') {
-            return res.status(409).json({ success: false, message: 'This booking cannot be paid for' });
-          }
-          // An earlier attempt may have been paid without verify ever arriving. Check before charging again.
-          const { data: earlier } = await createSupabaseAdmin()
-            .from('payments')
-            .select('razorpay_order_id')
-            .eq('booking_id', bookingId)
-            .in('status', ['created', 'pending'])
-            .order('created_at', { ascending: false })
-            .limit(3);
-          for (const p of earlier || []) {
-            if (await settleOrderFromRazorpay(createSupabaseAdmin(), p.razorpay_order_id)) {
-              return res.status(409).json({ success: false, message: 'This booking is already paid.' });
-            }
-          }
-          amount = Number(ownBooking.final_amount);
+        // including any bundle discount), never from the request. Every caller (website Payment,
+        // UserApp) sends bookingId; an order without one would charge whatever the client asked.
+        if (typeof bookingId !== 'string' || !UUID.test(bookingId)) {
+          return res.status(400).json({ success: false, message: 'Booking ID required' });
+        }
+        const { data: ownBooking, error: ownError } = await createSupabaseAdmin()
+          .from('bookings')
+          .select('user_id')
+          .eq('id', bookingId)
+          .maybeSingle();
+        if (ownError) throw new Error(ownError.message);
+        if (!ownBooking || ownBooking.user_id !== userId) {
+          return res.status(404).json({ success: false, message: 'Booking not found' });
+        }
+        // An earlier attempt may have been paid without verify ever arriving. Settle those first so
+        // the balance below already counts them.
+        const { data: earlier } = await createSupabaseAdmin()
+          .from('payments')
+          .select('razorpay_order_id')
+          .eq('booking_id', bookingId)
+          .in('status', ['created', 'pending'])
+          .like('razorpay_order_id', 'order_%') // offline rows (offline_...) are not Razorpay orders
+          .order('created_at', { ascending: false })
+          .limit(3);
+        for (const p of earlier || []) {
+          await settleOrderFromRazorpay(createSupabaseAdmin(), p.razorpay_order_id);
         }
 
-        // Only validate amount - that's required for payment
-        // Address validation is NOT needed here - it's the booking's responsibility
-        if (!amount || amount < 1) {
-          return res.status(400).json({ success: false, message: 'Valid amount required (minimum ₹1)' });
+        const bill = await getBill(createSupabaseAdmin(), bookingId);
+        if (!bill) return res.status(404).json({ success: false, message: 'Booking not found' });
+        const { userId: _owner, ...totals } = bill;
+        if (totals.status === 'cancelled') {
+          return res.status(409).json({ success: false, code: 'BOOKING_LOCKED', message: 'This booking is cancelled.' });
         }
+        if (totals.balanceDue < 1) {
+          return res.status(409).json({ success: false, code: 'NOTHING_DUE', message: 'There is nothing to pay on this booking.', balance: totals });
+        }
+        const amount = totals.balanceDue;
 
         // Log if address is missing (for debugging) but don't fail
         if (!address && !city && !pincode && bookingId) {
@@ -520,7 +550,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           },
           paymentId: payment.id,
           key: process.env.RAZORPAY_KEY_ID,
-          mode: mode
+          mode: mode,
+          balanceDue: amount,
+          balance: totals
         });
       }
 
@@ -560,15 +592,52 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .update(body)
           .digest('hex');
 
-        const isValid = expectedSignature === razorpay_signature;
+        const given = Buffer.from(String(razorpay_signature));
+        const expected = Buffer.from(expectedSignature);
+        const isValid = given.length === expected.length && crypto.timingSafeEqual(given, expected);
 
         if (!isValid) {
           return res.status(400).json({ success: false, message: 'Invalid payment signature' });
         }
 
-        // Update payment in database
         const supabase = createSupabaseAdmin();
+        type PaymentRow = {
+          id: string; razorpay_order_id: string; razorpay_payment_id: string | null; amount: number;
+          status: string; service_name: string | null; paid_at: string | null;
+        };
+        const view = (p: PaymentRow, alreadyVerified: boolean) => ({
+          success: true,
+          alreadyVerified,
+          message: alreadyVerified ? 'Payment already verified' : 'Payment verified successfully',
+          payment: {
+            id: p.id, orderId: p.razorpay_order_id, paymentId: p.razorpay_payment_id, amount: p.amount,
+            status: p.status, serviceName: p.service_name, paidAt: p.paid_at,
+          },
+        });
 
+        const { data: existing, error: findError } = await supabase
+          .from('payments')
+          .select('*')
+          .eq('razorpay_order_id', razorpay_order_id)
+          .maybeSingle();
+        if (findError) {
+          console.error('[Payment] verify lookup failed:', findError.message);
+          return res.status(500).json({ success: false, message: 'Failed to read payment record' });
+        }
+        // A valid signature proves the payment, not who is asking: the order must be the caller's.
+        if (!existing || existing.user_id !== userId) {
+          return res.status(404).json({ success: false, message: 'Payment not found' });
+        }
+
+        // Replay, double tap, or the webhook got there first: same answer, no second write or SMS.
+        if (existing.status === 'paid') {
+          if (existing.razorpay_payment_id && existing.razorpay_payment_id !== razorpay_payment_id) {
+            return res.status(409).json({ success: false, message: 'This order was already paid with a different payment.' });
+          }
+          return res.status(200).json(view(existing, true));
+        }
+
+        // Only the request that moves the row to paid continues past here.
         const { data: payment, error: updateError } = await supabase
           .from('payments')
           .update({
@@ -577,29 +646,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             status: 'paid',
             paid_at: new Date().toISOString()
           })
-          .eq('razorpay_order_id', razorpay_order_id)
+          .eq('id', existing.id)
+          .neq('status', 'paid')
           .select()
-          .single();
+          .maybeSingle();
 
         if (updateError) {
           console.error('Database update error:', updateError);
           return res.status(500).json({ success: false, message: 'Failed to update payment record' });
         }
+        if (!payment) {
+          return res.status(200).json(view({ ...existing, status: 'paid', razorpay_payment_id }, true));
+        }
 
-        // Update booking status if booking_id exists
+        // Never turns a refunded booking back into paid. A parts payment on an already paid booking
+        // changes no row, so the "booking confirmed" SMS below goes out only once per booking.
+        let bookingConfirmed = false;
         if (payment.booking_id) {
-          const { error: bookingError } = await supabase
+          const { data: flipped, error: bookingError } = await supabase
             .from('bookings')
-            .update({ 
-              payment_status: 'paid'
-            })
-            .eq('id', payment.booking_id);
-          // Was silently ignored before; the payment row is paid, so the webhook / next create-order still settles it.
+            .update({ payment_status: 'paid' })
+            .eq('id', payment.booking_id)
+            .in('payment_status', ['pending', 'failed'])
+            .select('id');
+          // The payment row is paid, so the webhook / next create-order still settles the booking.
           if (bookingError) console.error('[Payment] Booking paid update failed:', payment.booking_id, bookingError.message);
+          bookingConfirmed = (flipped?.length ?? 0) > 0;
         }
 
         // Send SMS confirmation
-        if (phone && process.env.SMS_API_KEY) {
+        if (bookingConfirmed && phone && process.env.SMS_API_KEY) {
           try {
             // Clean phone: remove all non-digits, then handle format
             let formattedPhone = String(phone).replace(/\D/g, '');
@@ -643,19 +719,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
-        return res.status(200).json({
-          success: true,
-          message: 'Payment verified successfully',
-          payment: {
-            id: payment.id,
-            orderId: payment.razorpay_order_id,
-            paymentId: payment.razorpay_payment_id,
-            amount: payment.amount,
-            status: payment.status,
-            serviceName: payment.service_name,
-            paidAt: payment.paid_at
-          }
-        });
+        const bill = payment.booking_id ? await getBill(supabase, payment.booking_id) : null;
+        const balance = bill && { total: bill.total, paid: bill.paid, balanceDue: bill.balanceDue };
+        return res.status(200).json({ ...view(payment, false), balance });
       }
 
       // ACTION: refund
@@ -686,6 +752,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (payment.refund_status === 'processed') {
           return res.status(400).json({ success: false, message: 'Payment already refunded' });
+        }
+
+        // Self-service refunds follow the cancellation rule: a pending booking, within 1 hour.
+        // Otherwise a customer could pay, have the work done, then pull the money back.
+        const { data: refundBooking, error: refundBookingError } = payment.booking_id
+          ? await supabase.from('bookings').select('status, created_at').eq('id', payment.booking_id).maybeSingle()
+          : { data: null, error: null };
+        if (refundBookingError) throw new Error(refundBookingError.message);
+        const inWindow = !!refundBooking && refundBooking.status === 'pending'
+          && Date.now() - new Date(refundBooking.created_at).getTime() < 60 * 60 * 1000;
+        if (!inWindow) {
+          return res.status(403).json({
+            success: false,
+            code: 'REFUND_WINDOW_CLOSED',
+            message: 'Refunds after the first hour are handled by our team. Call +91-9211970030.',
+          });
         }
 
         if (!payment.razorpay_payment_id) {
@@ -840,56 +922,67 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(500).json({ success: false, message: 'Failed to cancel booking' });
         }
 
-        // If payment was made, process full refund automatically
-        let refundResult = null;
-        if (booking.payment_status === 'paid') {
-          const { data: payment } = await supabase
-            .from('payments')
-            .select('*')
-            .eq('booking_id', bookingId)
-            .eq('status', 'paid')
-            .maybeSingle();
+        // Refund every paid online payment on the booking (a booking can have more than one).
+        // Cash cannot be refunded through Razorpay: it is left for the team and said so.
+        const { data: paidRows, error: paidError } = await supabase
+          .from('payments')
+          .select('id, amount, razorpay_payment_id, payment_method')
+          .eq('booking_id', bookingId)
+          .eq('status', 'paid');
+        if (paidError) throw new Error(paidError.message);
 
-          if (payment?.razorpay_payment_id) {
+        const online = (paidRows || []).filter((p: { razorpay_payment_id: string | null }) => p.razorpay_payment_id);
+        const cashPaid = (paidRows || []).filter((p: { razorpay_payment_id: string | null }) => !p.razorpay_payment_id);
+        const refunded: { id: string; amount: number }[] = [];
+        const failed: string[] = [];
+        if (online.length && !validateRazorpayConfig().valid) failed.push('payment gateway not configured');
+        else if (online.length) {
+          const razorpay = createRazorpayInstance();
+          for (const p of online) {
             try {
-              const razorpayValidation = validateRazorpayConfig();
-              if (razorpayValidation.valid) {
-                const razorpay = createRazorpayInstance();
-                const refund = await razorpay.payments.refund(payment.razorpay_payment_id, {
-                  amount: payment.amount * 100,
-                  notes: { reason: 'Customer cancellation', bookingId }
-                });
-
-                await supabase
-                  .from('payments')
-                  .update({
-                    status: 'refunded',
-                    refund_id: refund.id,
-                    refund_amount: payment.amount,
-                    refund_status: 'processed',
-                    refund_reason: 'Customer cancellation',
-                    refunded_at: new Date().toISOString()
-                  })
-                  .eq('id', payment.id);
-
-                await supabase
-                  .from('bookings')
-                  .update({ payment_status: 'refunded' })
-                  .eq('id', bookingId);
-
-                refundResult = { id: refund.id, amount: payment.amount };
-              }
-            } catch (refundError: any) {
-              console.error('Refund during cancellation failed:', refundError.message);
-              // Booking is still cancelled even if automatic refund fails
+              const refund = await razorpay.payments.refund(p.razorpay_payment_id, {
+                amount: Math.round(Number(p.amount) * 100),
+                notes: { reason: 'Customer cancellation', bookingId }
+              });
+              const { error: markError } = await supabase.from('payments').update({
+                status: 'refunded',
+                refund_id: refund.id,
+                refund_amount: p.amount,
+                refund_status: 'processed',
+                refund_reason: 'Customer cancellation',
+                refunded_at: new Date().toISOString()
+              }).eq('id', p.id);
+              if (markError) console.error('[Payment] refund saved at Razorpay but not in DB:', p.id, refund.id, markError.message);
+              refunded.push({ id: refund.id, amount: Number(p.amount) });
+            } catch (refundError) {
+              const e = refundError as { error?: { description?: string }; message?: string };
+              console.error('[Payment] Refund during cancellation failed:', p.id, e?.error?.description || e?.message);
+              failed.push(p.id);
             }
           }
         }
 
+        // Only call the booking refunded when every online payment was refunded and there was no cash.
+        if (refunded.length && !failed.length && !cashPaid.length) {
+          const { error: bookingRefundError } = await supabase.from('bookings').update({ payment_status: 'refunded' }).eq('id', bookingId);
+          if (bookingRefundError) console.error('[Payment] booking refunded flag failed:', bookingId, bookingRefundError.message);
+        }
+        if (failed.length || cashPaid.length) {
+          const { error: logError } = await supabase.from('activity_logs').insert({
+            user_type: 'customer', user_id: userId, action: 'refund_needs_attention', entity_type: 'booking', entity_id: bookingId,
+            details: { failed_payment_ids: failed, cash_payment_ids: cashPaid.map((p: { id: string }) => p.id), refunded },
+          });
+          if (logError) console.error('[Payment] activity log failed:', logError.message);
+        }
+
+        const refundTotal = refunded.reduce((s, r) => s + r.amount, 0);
         return res.status(200).json({
           success: true,
           message: 'Booking cancelled successfully',
-          refund: refundResult
+          refund: refunded.length ? { id: refunded[0].id, amount: refundTotal, count: refunded.length } : null,
+          refundNote: failed.length || cashPaid.length
+            ? 'Part of your payment could not be refunded automatically. Our team will refund it. Call +91-9211970030 with questions.'
+            : undefined,
         });
       }
 

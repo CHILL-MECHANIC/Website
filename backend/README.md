@@ -231,3 +231,7 @@ All SMS attempts are logged to Supabase `sms_logs` table with:
 
 See [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) for common issues and solutions.
 
+
+## Parts billing
+
+`/api/admin/booking` (edit booking, parts, bill, send bill) runs the Vercel function `api/admin/booking.ts` directly (mounted in `src/index.ts`), so local and production share one copy. Run `npm run dev` here and `npm run dev` at the root; Vite proxies `/api` to port 3001. Sign in again after updating: tokens now carry `sub` and `role` like production. This server is local-only and production never calls it.

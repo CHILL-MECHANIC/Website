@@ -235,6 +235,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         updateData.avatar_url = avatarUrl.trim();
       }
 
+      // Expo push token from the Android app, used to send the customer their updated bill.
+      const { pushToken } = req.body;
+      if (typeof pushToken === 'string' && /^Expo(nent)?PushToken\[[\w-]{10,200}\]$/.test(pushToken)) {
+        updateData.fcm_token = pushToken;
+      }
+
       if (process.env.NODE_ENV !== 'production') {
         console.log('[Profile] PUT - Update data:', JSON.stringify(updateData, null, 2));
       }

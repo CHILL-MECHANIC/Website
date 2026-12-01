@@ -328,10 +328,10 @@ export default function ServiceDetail() {
               url: 'https://www.chillmechanic.com',
               address: {
                 '@type': 'PostalAddress',
-                streetAddress: 'Gurgaon',
-                addressLocality: 'Gurgaon',
+                streetAddress: 'Dharam Tower, Maidawas Rd, opposite M3M Route 65 Mall, Sector 64',
+                addressLocality: 'Gurugram',
                 addressRegion: 'Haryana',
-                postalCode: '122001',
+                postalCode: '122101',
                 addressCountry: 'IN'
               }
             },

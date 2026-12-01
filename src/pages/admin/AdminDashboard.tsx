@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdmin } from "@/hooks/useAdmin";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
-import { EditBookingDialog } from "@/components/admin/EditBookingDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +39,6 @@ export default function AdminDashboard() {
   const [paymentAlert, setPaymentAlert] = useState(false);
   const [techniciansCount, setTechniciansCount] = useState(0);
   const [totalRevenue, setTotalRevenue] = useState(0);
-  const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !isAdmin) {
@@ -56,6 +54,10 @@ export default function AdminDashboard() {
       fetchRevenue();
 
       // Real-time subscription for bookings and payments
+      // Realtime: a burst of booking/payment events becomes one reload, 1.5 s after the last one.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const refreshSoon = () => { clearTimeout(timer); timer = setTimeout(() => { fetchBookings(); fetchRevenue(); }, 1500); };
+
       const channel = supabase
         .channel('dashboard-realtime')
         .on(
@@ -72,7 +74,7 @@ export default function AdminDashboard() {
               title: '🔔 New Booking Received!',
               description: 'A customer just made a new booking.',
             });
-            fetchBookings();
+            refreshSoon();
           }
         )
         .on(
@@ -91,9 +93,8 @@ export default function AdminDashboard() {
                 title: '💰 Payment Received!',
                 description: `Payment of ₹${payload.new.final_amount} received for booking.`,
               });
-              fetchRevenue();
             }
-            fetchBookings();
+            refreshSoon();
           }
         )
         .on(
@@ -111,14 +112,14 @@ export default function AdminDashboard() {
                 title: '💰 Payment Update!',
                 description: 'A payment has been processed.',
               });
-              fetchRevenue();
-              fetchBookings();
+              refreshSoon();
             }
           }
         )
         .subscribe();
 
       return () => {
+        clearTimeout(timer);
         supabase.removeChannel(channel);
       };
     }
@@ -431,13 +432,15 @@ export default function AdminDashboard() {
                       </TableCell>
                       <TableCell>
                         <Badge
-                          className={
+                          className={`min-w-[5.5rem] justify-center whitespace-nowrap ${
                             booking.payment_status === "paid"
                               ? "bg-green-100 text-green-800 border-green-300"
+                              : booking.payment_status === "pay_later"
+                              ? "bg-blue-100 text-blue-800 border-blue-300"
                               : "bg-orange-100 text-orange-800 border-orange-300"
-                          }
+                          }`}
                         >
-                          {booking.payment_status === "paid" ? "Paid" : "Pending"}
+                          {booking.payment_status === "paid" ? "Paid" : booking.payment_status === "pay_later" ? "Pay Later" : "Pending"}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -452,7 +455,7 @@ export default function AdminDashboard() {
                         <Button
                           size="sm" className="h-11 w-11 p-0 sm:h-9 sm:w-9"
                           variant="outline"
-                          onClick={() => setEditingBookingId(booking.id)}
+                          onClick={() => navigate(`/admin/bookings/${booking.id}`)}
                           title="Edit Booking"
                           aria-label="Edit booking"
                         >
@@ -504,12 +507,6 @@ export default function AdminDashboard() {
           </Card>
         </div>
       </main>
-
-      <EditBookingDialog
-        bookingId={editingBookingId}
-        onOpenChange={(open) => { if (!open) setEditingBookingId(null); }}
-        onSaved={() => { fetchBookings(); fetchRevenue(); }}
-      />
     </div>
   );
 }

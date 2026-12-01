@@ -35,8 +35,13 @@ db = fakeSupabase('b1');
 assert.equal(await settleOrderFromRazorpay(db as any, 'order_2', rzp([{ id: 'pay_2', status: 'failed', created_at: 1 }])), false);
 assert.equal(db.writes.length, 0);
 
+// Authorized but not captured: Razorpay may still refund it, so nothing is written.
+db = fakeSupabase('b1');
+assert.equal(await settleOrderFromRazorpay(db as any, 'order_4', rzp([{ id: 'pay_4', status: 'authorized', created_at: 1 }])), false);
+assert.equal(db.writes.length, 0);
+
 // Payment without a booking: only the payment row changes.
 db = fakeSupabase(null);
-assert.equal(await settleOrderFromRazorpay(db as any, 'order_3', rzp([{ id: 'pay_3', status: 'authorized', created_at: 1 }])), true);
+assert.equal(await settleOrderFromRazorpay(db as any, 'order_3', rzp([{ id: 'pay_3', status: 'captured', created_at: 1 }])), true);
 assert.deepEqual(db.writes.map((w) => w.table), ['payments']);
 console.log('settle ok');
