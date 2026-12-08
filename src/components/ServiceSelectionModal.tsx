@@ -132,6 +132,12 @@ const serviceOptions: { [key: string]: ServiceOption[] } = {
       description: ["Complete diagnostic inspection", "Cooling system check", "Thermostat calibration"],
       price: 249,
     },
+    {
+      id: "fridge-double-door-service",
+      name: "Double Door Service",
+      description: ["Service for double door refrigerators."],
+      price: 1499,
+    },
   ],
   ro: [
     {
@@ -197,6 +203,12 @@ const serviceOptions: { [key: string]: ServiceOption[] } = {
       name: "Check Up - Deep Freezer",
       description: ["Complete diagnostic inspection", "Temperature check", "Cooling system assessment", "Compressor functionality test", "Overall system health assessment"],
       price: 249,
+    },
+    {
+      id: "df-service",
+      name: "Deep Freezer Service",
+      description: ["Service for deep freezers."],
+      price: 1499,
     },
   ],
 };

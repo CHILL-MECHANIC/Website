@@ -78,7 +78,7 @@ export const homepageFaqs = [
   { question: "What areas do you serve in Gurgaon?", answer: "DLF Phases 1–5, Golf Course Road, Golf Course Extension, Sohna Road, Sectors 62–67, Manesar, and all surrounding areas." },
   { question: "Do you offer same-day service?", answer: "Yes. Book before 2 PM for guaranteed same-day service." },
   { question: "What are your service charges?", answer: "Starting from Rs. 249 for repairs and Rs. 599 for AC service. All pricing is upfront — you get a full quote before work begins." },
-  { question: "Do you provide warranty on repairs?", answer: "Yes — 30-day warranty on all repairs, 90-day on gas refilling. Covers both parts and labor." },
+  { question: "Do you provide warranty on repairs?", answer: "Yes. ₹249 services come with a 10-day free revisit. Other repairs carry a 30-day warranty and gas refilling 90 days, covering both parts and labor." },
 ];
 
 export const serviceFaqMap: Record<string, { question: string; answer: string }[]> = {

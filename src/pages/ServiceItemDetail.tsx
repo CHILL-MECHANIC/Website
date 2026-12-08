@@ -61,6 +61,7 @@ const SERVICE_ITEM_SEO: Record<string, { title: string; description: string }> =
   // Refrigerator Services
   "fridge-single-door": { title: "Refrigerator Repair - Single Door | Gurgaon | Chill Mechanic", description: "Expert single door refrigerator repair in Gurgaon. Complete diagnostic check-up. Book now at ₹249." },
   "fridge-double-door": { title: "Refrigerator Repair - Double Door | Gurgaon | Chill Mechanic", description: "Expert double door refrigerator repair in Gurgaon. Cooling system inspection. Book now at ₹249." },
+  "fridge-double-door-service": { title: "Double Door Refrigerator Service | Gurgaon | Chill Mechanic", description: "Double door refrigerator service in Gurgaon. Book now at ₹1499." },
   // RO Services
   "ro-checkup": { title: "RO Water Purifier Checkup Gurgaon | TDS Testing | Chill Mechanic", description: "Complete RO water purifier checkup in Gurgaon. TDS testing, system inspection. Book now at ₹249." },
   "ro-filter-checkup": { title: "RO Filter Checkup Gurgaon | Filter Inspection | Chill Mechanic", description: "RO water purifier filter inspection. Performance assessment. Book now at ₹249." },
@@ -81,13 +82,14 @@ const SERVICE_ITEM_SEO: Record<string, { title: string; description: string }> =
   "wm-top-load-jet": { title: "Top Load Jet Cleaning Service | Premium Deep Cleaning | Chill Mechanic", description: "Premium jet cleaning service for top load washing machines. Deep maintenance and cleaning. Book now at ₹999." },
   "wm-front-load-service": { title: "Front Load Washing Machine Service | Complete Maintenance | Chill Mechanic", description: "Professional front load washing machine service in Gurgaon. Thorough inspection and cleaning. Book now at ₹499." },
   "wm-front-load-jet": { title: "Front Load Jet Cleaning Service | Advanced Deep Cleaning | Chill Mechanic", description: "Premium jet cleaning service for front load washing machines. Advanced deep cleaning and maintenance. Book now at ₹999." },
-  "wm-install-uninstall": { title: "Washing Machine Installation Gurgaon | Professional Setup | Chill Mechanic", description: "Professional washing machine installation/uninstallation. Quick service. Book now at ₹399." },
+  "wm-install-uninstall": { title: "Washing Machine Installation Gurgaon | Professional Setup | Chill Mechanic", description: "Professional washing machine installation/uninstallation. Quick service. Book now at ₹499." },
   // Microwave Services
   "microwave-checkup": { title: "Microwave Repair Gurgaon | Expert Service | Chill Mechanic", description: "Professional microwave repair in Gurgaon. Complete diagnostic checkup. Book now at ₹249." },
   // Water Dispenser Services
   "wd-checkup": { title: "Water Dispenser Repair Gurgaon | Expert Service | Chill Mechanic", description: "Professional water dispenser repair in Gurgaon. Cooling, heating system inspection. Book now at ₹249." },
   // Deep Freezer Services
   "df-checkup": { title: "Deep Freezer Repair Gurgaon | Expert Service | Chill Mechanic", description: "Professional deep freezer repair in Gurgaon. Temperature, cooling system inspection. Book now at ₹249." },
+  "df-service": { title: "Deep Freezer Service | Gurgaon | Chill Mechanic", description: "Deep freezer service in Gurgaon. Book now at ₹1499." },
 };
 
 const serviceItemDetails = {
@@ -323,7 +325,7 @@ const serviceItemDetails = {
     images: [acServiceImage, acServiceImage2],
     price: 249,
     duration: "1-2 hours",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Diagnostic and repair service for AC cooling issues and performance problems.",
     detailedDescription: "Expert diagnosis and solution for AC cooling problems, identifying the root cause and providing effective repairs to restore proper cooling.",
     included: [
@@ -332,7 +334,7 @@ const serviceItemDetails = {
       "Filter and coil cleaning",
       "Thermostat check",
       "Minor adjustments and fixes",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Gas refilling (charged separately)",
@@ -348,7 +350,7 @@ const serviceItemDetails = {
     images: [acServiceImage, acServiceImage3],
     price: 249,
     duration: "1-2 hours",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Electrical troubleshooting and repair for AC power-related problems.",
     detailedDescription: "Professional electrical troubleshooting to identify and fix power issues, ensuring safe and reliable AC operation.",
     included: [
@@ -357,7 +359,7 @@ const serviceItemDetails = {
       "Control board check",
       "Wiring inspection",
       "Safety system verification",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Major electrical board replacement",
@@ -702,7 +704,7 @@ const serviceItemDetails = {
     images: [refrigeratorServiceImage, refrigeratorServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up for single door refrigerators with performance assessment.",
     detailedDescription: "Thorough diagnostic inspection of single door refrigerators to identify any issues and ensure optimal cooling performance.",
     included: [
@@ -712,7 +714,7 @@ const serviceItemDetails = {
       "Door seal inspection",
       "Compressor assessment",
       "Energy efficiency check",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -728,7 +730,7 @@ const serviceItemDetails = {
     images: [refrigeratorServiceImage, refrigeratorServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up for double door refrigerators with cooling system inspection.",
     detailedDescription: "Comprehensive diagnostic assessment of double door refrigerators including both compartments to ensure proper cooling and functionality.",
     included: [
@@ -738,7 +740,7 @@ const serviceItemDetails = {
       "Door seal inspection",
       "Compressor assessment",
       "Energy efficiency check",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -754,7 +756,7 @@ const serviceItemDetails = {
     images: [roServiceImage, roServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up of water purifier with TDS testing and system inspection.",
     detailedDescription: "Comprehensive water purifier inspection including water quality testing, filter assessment, and system performance evaluation.",
     included: [
@@ -764,7 +766,7 @@ const serviceItemDetails = {
       "Filter condition check",
       "Pressure and flow rate test",
       "Leak detection",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Filter replacement",
@@ -780,7 +782,7 @@ const serviceItemDetails = {
     images: [roServiceImage, roServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Detailed filter inspection and performance assessment for water purifier.",
     detailedDescription: "Focused filter inspection to determine filter condition and recommend necessary replacements for optimal water quality.",
     included: [
@@ -789,7 +791,7 @@ const serviceItemDetails = {
       "Water flow test",
       "TDS testing",
       "Filter replacement recommendations",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Filter replacement",
@@ -909,7 +911,7 @@ const serviceItemDetails = {
     images: [geyserServiceImage, geyserServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up of geyser with heating element and thermostat inspection.",
     detailedDescription: "Thorough geyser inspection to identify any issues with heating, safety systems, and overall performance.",
     included: [
@@ -919,7 +921,7 @@ const serviceItemDetails = {
       "Electrical connection inspection",
       "Temperature testing",
       "Leakage detection",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -1013,7 +1015,7 @@ const serviceItemDetails = {
     images: [washingMachineServiceImage, washingMachineServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up for automatic top load washing machines.",
     detailedDescription: "Comprehensive inspection of automatic top load washing machines including drum, motor, control panel, and washing performance assessment.",
     included: [
@@ -1023,7 +1025,7 @@ const serviceItemDetails = {
       "Control panel testing",
       "Drain system check",
       "Water inlet valve test",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -1039,7 +1041,7 @@ const serviceItemDetails = {
     images: [washingMachineServiceImage, washingMachineServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up for automatic front load washing machines.",
     detailedDescription: "Thorough inspection of automatic front load washing machines including drum seal, suspension, motor, and washing performance assessment.",
     included: [
@@ -1049,7 +1051,7 @@ const serviceItemDetails = {
       "Control panel testing",
       "Drain pump check",
       "Water inlet system test",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -1065,7 +1067,7 @@ const serviceItemDetails = {
     images: [washingMachineServiceImage, washingMachineServiceImage2],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up for semi-automatic washing machines.",
     detailedDescription: "Complete inspection of semi-automatic washing machines including wash and spin tubs, motor, timer, and overall functionality.",
     included: [
@@ -1075,7 +1077,7 @@ const serviceItemDetails = {
       "Timer and control testing",
       "Drain system check",
       "Performance assessment",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -1211,7 +1213,7 @@ const serviceItemDetails = {
     name: "Installation & Uninstallation",
     categoryTitle: "Washing Machine Service & Repair",
     images: [washingMachineServiceImage, washingMachineServiceImage2],
-    price: 399,
+    price: 499,
     duration: "1-2 hours",
     warranty: "15 days",
     description: "Professional installation or uninstallation service for washing machines.",
@@ -1240,7 +1242,7 @@ const serviceItemDetails = {
     images: [microwaveServiceImage],
     price: 249,
     duration: "1 hour",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up of microwave with functionality testing and safety inspection.",
     detailedDescription: "Comprehensive microwave inspection including heating performance, door safety, turntable function, and control panel testing.",
     included: [
@@ -1250,7 +1252,7 @@ const serviceItemDetails = {
       "Door seal and interlock inspection",
       "Turntable and roller test",
       "Control panel assessment",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -1266,7 +1268,7 @@ const serviceItemDetails = {
     images: [waterDispenserServiceImage],
     price: 249,
     duration: "1-2 hours",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up of water dispenser with cooling and heating system inspection.",
     detailedDescription: "Comprehensive water dispenser inspection including cooling and heating performance, water filtration quality, temperature control, and system safety checks.",
     included: [
@@ -1277,7 +1279,7 @@ const serviceItemDetails = {
       "Temperature control inspection",
       "Water quality basic check",
       "Safety mechanism verification",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Filter replacement",
@@ -1287,6 +1289,32 @@ const serviceItemDetails = {
     ]
   },
 
+  "fridge-double-door-service": {
+    id: "fridge-double-door-service",
+    name: "Double Door Service",
+    categoryTitle: "Refrigerator Service & Repair",
+    images: [refrigeratorServiceImage, refrigeratorServiceImage2],
+    price: 1499,
+    duration: "1-2 hours",
+    warranty: "",
+    description: "Service for double door refrigerators.",
+    detailedDescription: "Service for double door refrigerators.",
+    included: ["Double Door Service"],
+    notIncluded: ["Parts cost"]
+  },
+  "df-service": {
+    id: "df-service",
+    name: "Deep Freezer Service",
+    categoryTitle: "Deep Freezer Service & Repair",
+    images: [deepFreezerServiceImage],
+    price: 1499,
+    duration: "1-2 hours",
+    warranty: "",
+    description: "Service for deep freezers.",
+    detailedDescription: "Service for deep freezers.",
+    included: ["Deep Freezer Service"],
+    notIncluded: ["Parts cost"]
+  },
   "df-checkup": {
     id: "df-checkup",
     name: "Check Up - Deep Freezer",
@@ -1294,7 +1322,7 @@ const serviceItemDetails = {
     images: [deepFreezerServiceImage],
     price: 249,
     duration: "1-2 hours",
-    warranty: "15 days",
+    warranty: "10 days free revisit",
     description: "Complete diagnostic check-up of deep freezer with temperature and cooling system inspection.",
     detailedDescription: "Comprehensive deep freezer inspection including cooling performance, temperature control, compressor function, and overall system health assessment.",
     included: [
@@ -1305,7 +1333,7 @@ const serviceItemDetails = {
       "Thermostat inspection",
       "Door seal and latch verification",
       "Electrical connection check",
-      "15-day service warranty"
+      "10-day free revisit"
     ],
     notIncluded: [
       "Repairs or component replacement",
@@ -1536,7 +1564,7 @@ export default function ServiceItemDetail() {
                   <div className="text-sm text-muted-foreground">Duration</div>
                 </div>
               </Card>
-              <Card className="p-4">
+              {serviceItem.warranty && <Card className="p-4">
                 <div className="flex items-center justify-center mb-2">
                   <Shield className="h-5 w-5 text-primary" />
                 </div>
@@ -1544,7 +1572,7 @@ export default function ServiceItemDetail() {
                   <div className="text-2xl font-bold">{serviceItem.warranty}</div>
                   <div className="text-sm text-muted-foreground">Warranty</div>
                 </div>
-              </Card>
+              </Card>}
             </div>
 
             <Card className="p-6">

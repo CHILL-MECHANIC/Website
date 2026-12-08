@@ -137,6 +137,7 @@ export const serviceDetails = {
     services: [
       { id: "fridge-single-door", name: "Check Up - Single Door", price: 249, description: "Complete diagnostic check-up for single door refrigerators with performance assessment." },
       { id: "fridge-double-door", name: "Check Up - Double Door", price: 249, description: "Complete diagnostic check-up for double door refrigerators with cooling system inspection." },
+      { id: "fridge-double-door-service", name: "Double Door Service", price: 1499, description: "Service for double door refrigerators." },
     ],
   },
   ro: {
@@ -190,7 +191,7 @@ export const serviceDetails = {
       { id: "wm-top-load-jet", name: "Top Load Jet Service", price: 999, description: "Premium jet cleaning service for top load washing machines with deep maintenance." },
       { id: "wm-front-load-service", name: "Front Load Service", price: 499, description: "Complete service and maintenance for front load washing machines with thorough inspection." },
       { id: "wm-front-load-jet", name: "Front Load Jet Service", price: 999, description: "Premium jet cleaning service for front load washing machines with advanced deep cleaning." },
-      { id: "wm-install-uninstall", name: "Installation & Uninstallation", price: 399, description: "Professional installation or uninstallation service for washing machines." },
+      { id: "wm-install-uninstall", name: "Installation & Uninstallation", price: 499, description: "Professional installation or uninstallation service for washing machines." },
     ],
   },
   microwave: {
@@ -230,6 +231,7 @@ export const serviceDetails = {
     `,
     services: [
       { id: "df-checkup", name: "Check Up - Deep Freezer", price: 249, description: "Complete diagnostic check-up of deep freezer with temperature and cooling system inspection." },
+      { id: "df-service", name: "Deep Freezer Service", price: 1499, description: "Service for deep freezers." },
     ],
   },
 };

@@ -47,6 +47,7 @@ export const SERVICE_ITEM_IMAGES: Record<string, string[]> = {
   // Refrigerator Services
   "fridge-single-door": ["single door"],
   "fridge-double-door": ["Double door"],
+  "fridge-double-door-service": ["Double door"],
 
   // RO Services
   "ro-checkup": ["Check Up - Water Purifier"],
@@ -80,6 +81,7 @@ export const SERVICE_ITEM_IMAGES: Record<string, string[]> = {
 
   // Deep Freezer Services
   "df-checkup": ["Check Up - Deep Freezer"],
+  "df-service": ["Check Up - Deep Freezer"],
 };
 
 // Map main service categories to their primary image filenames

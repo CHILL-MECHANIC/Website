@@ -217,6 +217,12 @@ export default function Privacy() {
                   </p>
                 </div>
                 <div>
+                  <h3 className="font-semibold mb-2">Free Revisit on ₹249 Services:</h3>
+                  <p className="text-muted-foreground">
+                    ₹249 services (check-ups and diagnosis) come with a 10-day free revisit from the date of service, instead of a 30-day warranty.
+                  </p>
+                </div>
+                <div>
                   <h3 className="font-semibold mb-2">Cancellations:</h3>
                   <p className="text-muted-foreground">
                     Bookings that are cancelled before confirmation on the Platform will not be charged. CM's cancellation 

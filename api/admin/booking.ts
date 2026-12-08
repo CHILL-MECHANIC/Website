@@ -385,7 +385,10 @@ async function handleSendBill(req: VercelRequest, res: VercelResponse, admin: Ad
     await admin.supabase.from('profiles').update({ fcm_token: null }).eq('user_id', bill.userId);
     return res.status(409).json({ success: false, code: 'NO_PUSH_TOKEN', message: 'The app was uninstalled or notifications were turned off.' });
   }
-  if (ticket?.status !== 'ok') return res.status(502).json({ success: false, message: `Push not sent: ${ticket?.message || 'unknown error'}` });
+  if (ticket?.status !== 'ok') {
+    console.error('[Admin billing] bill push rejected:', JSON.stringify(ticket));
+    return res.status(502).json({ success: false, message: `Push not sent: ${ticket?.message || 'unknown error'}` });
+  }
 
   const { error: logError } = await admin.supabase.from('activity_logs').insert({
     user_type: 'admin', user_id: admin.userId, action: 'bill_sent', entity_type: 'booking', entity_id: id,
