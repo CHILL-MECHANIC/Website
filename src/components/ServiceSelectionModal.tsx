@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Minus, Plus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -242,13 +242,12 @@ export default function ServiceSelectionModal({
     navigate(`/services/${category}/gurgaon`);
   };
 
-  const handleServiceToggle = (service: ServiceOption, checked: boolean) => {
-    if (checked) {
-      setSelectedServices([...selectedServices, service]);
-    } else {
-      setSelectedServices(selectedServices.filter(s => s.id !== service.id));
-    }
-  };
+  // selectedServices holds one entry per unit, so addToCart counts the quantity by itself.
+  const addOne = (service: ServiceOption) => setSelectedServices(prev => [...prev, service]);
+  const removeOne = (id: string) => setSelectedServices(prev => {
+    const i = prev.findIndex(s => s.id === id);
+    return prev.filter((_, index) => index !== i);
+  });
 
   const totalPrice = selectedServices.reduce((sum, service) => sum + service.price, 0);
 
@@ -273,16 +272,11 @@ export default function ServiceSelectionModal({
         
         <div className="space-y-4 py-4">
           {options.map((service) => {
-            const isChecked = selectedServices.some(s => s.id === service.id);
+            const quantity = selectedServices.filter(s => s.id === service.id).length;
             
             return (
               <div key={service.id} className="border rounded-lg p-4">
-                <div className="flex items-start space-x-3">
-                  <Checkbox
-                    checked={isChecked}
-                    onCheckedChange={(checked) => handleServiceToggle(service, checked as boolean)}
-                    className="mt-1"
-                  />
+                <div>
                   <div className="flex-1">
                     <h4 className="font-medium">{service.name}</h4>
                     <ul className="text-sm text-muted-foreground mt-1 space-y-1">
@@ -290,9 +284,26 @@ export default function ServiceSelectionModal({
                         <li key={index}>{desc}</li>
                       ))}
                     </ul>
-                    <div className="mt-2">
-                      <span className="text-sm text-muted-foreground">Total Price incl. taxes </span>
-                      <span className="font-bold text-lg">₹{service.price}</span>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-sm text-muted-foreground">Total Price incl. taxes </span>
+                        <span className="font-bold text-lg">₹{service.price}</span>
+                      </div>
+                      {quantity === 0 ? (
+                        <Button type="button" variant="outline" size="sm" className="w-28" onClick={() => addOne(service)} aria-label={`Add ${service.name}`}>
+                          <Plus className="mr-1 h-4 w-4" />Add
+                        </Button>
+                      ) : (
+                        <div className="flex w-28 items-center justify-between">
+                          <Button type="button" variant="outline" size="icon" className="h-9 w-9" onClick={() => removeOne(service.id)} aria-label={`Remove one ${service.name}`}>
+                            <Minus className="h-4 w-4" />
+                          </Button>
+                          <span className="font-medium tabular-nums" aria-live="polite">{quantity}</span>
+                          <Button type="button" variant="outline" size="icon" className="h-9 w-9" onClick={() => addOne(service)} aria-label={`Add one more ${service.name}`}>
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

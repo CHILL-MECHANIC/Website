@@ -73,7 +73,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const existingIndex = newItems.findIndex(item => item.id === service.id);
 
         if (existingIndex >= 0) {
-          newItems[existingIndex].quantity += 1;
+          newItems[existingIndex] = { ...newItems[existingIndex], quantity: newItems[existingIndex].quantity + 1 };
         } else {
           newItems.push({ ...service, quantity: 1 });
         }

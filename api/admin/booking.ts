@@ -224,7 +224,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
   // the booking still counts as fully paid, so the customer is never over-charged.
   let warning: string | undefined;
   const oldFinal = Number(before.final_amount || 0);
-  if (before.payment_status === 'paid' && input.payment_status === 'paid' && final !== oldFinal && oldFinal > 0) {
+  if (before.payment_status === 'paid' && input.payment_status === 'paid' && final !== oldFinal && oldFinal > 0 && !before.collected_amount) {
     try {
       if ((await paidPayments(supabase, input.bookingId)).length === 0) {
         const { error: offlineError } = await supabase.from('payments').insert({

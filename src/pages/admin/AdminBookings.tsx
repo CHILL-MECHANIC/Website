@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useToast } from '@/hooks/use-toast';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
+import { adminApi } from '@/components/admin/adminApi';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow
 } from '@/components/ui/table';
@@ -14,6 +15,10 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription
 } from '@/components/ui/dialog';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
+} from '@/components/ui/alert-dialog';
 import {
   Card, CardContent
 } from '@/components/ui/card';
@@ -29,7 +34,7 @@ import {
 import {
   Loader2, RefreshCw, UserPlus, Bell, Search,
   Calendar, Clock, IndianRupee, Phone,
-  CheckCircle, XCircle, Play, AlertCircle, Plus, CheckSquare, RotateCcw, Shield, Pencil
+  CheckCircle, XCircle, Play, AlertCircle, Plus, CheckSquare, RotateCcw, Shield, Pencil, Banknote, Smartphone
 } from 'lucide-react';
 
 interface Booking {
@@ -51,7 +56,14 @@ interface Booking {
   service_address: string | null;
   is_recomplaint?: boolean;
   created_by_admin?: boolean;
+  collected_via?: 'cash' | 'upi' | null;
 }
+
+const COLLECT_METHODS = {
+  cash: { label: 'Cash', Icon: Banknote },
+  upi: { label: 'UPI', Icon: Smartphone },
+} as const;
+type CollectMethod = keyof typeof COLLECT_METHODS;
 
 interface Profile {
   user_id: string;
@@ -914,6 +926,78 @@ Happy Appliances, Happier Homes`,
     );
   };
 
+  // After closing: how the money was collected. The amount is whatever the server says is still due.
+  const [collect, setCollect] = useState<{ booking: BookingWithDetails; via: CollectMethod; due: number } | null>(null);
+  const [collectBusy, setCollectBusy] = useState<string | null>(null); // booking id
+
+  const collectFailed = (error: unknown) =>
+    toast({ title: 'Payment not recorded', description: (error as { message?: string }).message, variant: 'destructive' });
+
+  const askCollection = async (booking: BookingWithDetails, via: CollectMethod) => {
+    setCollectBusy(booking.id);
+    try {
+      const { bill } = await adminApi<{ bill: { balanceDue: number } }>('bill', { query: { bookingId: booking.id } });
+      setCollect({ booking, via, due: bill.balanceDue });
+    } catch (error) {
+      collectFailed(error);
+    } finally {
+      setCollectBusy(null);
+    }
+  };
+
+  const recordCollection = async () => {
+    if (!collect) return;
+    const { booking, via, due } = collect;
+    setCollect(null);
+    setCollectBusy(booking.id);
+    try {
+      // Untyped handle: the generated types lack the collected_* columns.
+      const { data, error } = await (supabase as unknown as SupabaseClient).from('bookings')
+        .update({ payment_status: 'paid', collected_via: via, collected_amount: due, updated_at: new Date().toISOString() })
+        .eq('id', booking.id).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('The booking was not updated.');
+      toast({ title: `Paid by ${COLLECT_METHODS[via].label}` });
+      refreshAll();
+    } catch (error) {
+      collectFailed(error);
+    } finally {
+      setCollectBusy(null);
+    }
+  };
+
+  const renderCollection = (booking: BookingWithDetails) => {
+    if (booking.status !== 'completed' || booking.payment_status === 'refunded') return null;
+
+    if (booking.collected_via && booking.payment_status === 'paid') {
+      const { label, Icon } = COLLECT_METHODS[booking.collected_via];
+      return (
+        <p className="flex w-[8.5rem] items-center justify-center gap-1.5 whitespace-nowrap text-xs text-gray-600">
+          <Icon className="h-3.5 w-3.5 text-gray-500" aria-hidden />
+          {label}
+        </p>
+      );
+    }
+
+    const busy = collectBusy === booking.id;
+    return (
+      <div role="group" aria-label="Record how payment was collected" aria-busy={busy}
+        className="grid w-[8.5rem] grid-cols-2 divide-x divide-gray-200 overflow-hidden rounded-md border border-gray-200 bg-white">
+        {(Object.keys(COLLECT_METHODS) as CollectMethod[]).map(via => {
+          const { label, Icon } = COLLECT_METHODS[via];
+          return (
+            <Button key={via} type="button" variant="ghost" size="sm" disabled={collectBusy !== null}
+              className="h-8 gap-1.5 rounded-none px-0 text-xs font-medium text-gray-700 focus-visible:ring-inset focus-visible:ring-offset-0 active:bg-gray-200"
+              onClick={() => askCollection(booking, via)}>
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Icon className="h-3.5 w-3.5" aria-hidden />}
+              {label}
+            </Button>
+          );
+        })}
+      </div>
+    );
+  };
+
   // Get payment badge
   // One line, same width for every status, so the column stays aligned.
   const getPaymentBadge = (status: string) => {
@@ -1063,6 +1147,27 @@ Happy Appliances, Happier Homes`,
           )}
         </div>
 
+        <AlertDialog open={!!collect} onOpenChange={open => !open && setCollect(null)}>
+          {collect && (
+            <AlertDialogContent className="max-w-sm">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Record {COLLECT_METHODS[collect.via].label} payment?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {collect.booking.customer?.full_name || 'This customer'}'s booking will be marked Paid.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="flex items-baseline justify-between rounded-md border border-gray-200 px-4 py-3">
+                <span className="text-sm text-gray-600">{collect.due > 0 ? 'Amount collected' : 'Nothing left to collect'}</span>
+                <span className="text-2xl font-semibold tabular-nums text-gray-900">₹{collect.due.toLocaleString('en-IN')}</span>
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={recordCollection}>Mark as paid</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          )}
+        </AlertDialog>
+
         {/* Bookings Table */}
         {loading ? (
           <div className="flex justify-center py-12">
@@ -1157,7 +1262,10 @@ Happy Appliances, Happier Homes`,
                       </div>
                     </TableCell>
                     <TableCell>
-                      {getPaymentBadge(booking.payment_status)}
+                      <div className="flex w-[8.5rem] flex-col items-center gap-1.5">
+                        {getPaymentBadge(booking.payment_status)}
+                        {renderCollection(booking)}
+                      </div>
                     </TableCell>
                     <TableCell>
                       {getStatusBadge(booking.status)}

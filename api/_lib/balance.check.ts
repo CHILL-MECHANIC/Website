@@ -16,6 +16,12 @@ assert.equal(billFrom(b({ payment_status: 'paid' }), items, [500]).balanceDue, 2
 // Paid the difference too: nothing due, and overpayment never goes negative.
 assert.equal(billFrom(b({ payment_status: 'paid' }), items, [500, 200]).balanceDue, 0);
 assert.equal(billFrom(b({ payment_status: 'paid' }), items, [900]).balanceDue, 0);
+// Rs.500 online, Rs.200 collected in cash/UPI: nothing due.
+assert.equal(billFrom(b({ payment_status: 'paid', collected_amount: 200 }), items, [500]).balanceDue, 0);
+// Rs.500 collected with no online payment, price then raised to 700: only the extra is due.
+assert.equal(billFrom(b({ payment_status: 'paid', collected_amount: 500 }), items, []).balanceDue, 200);
+// ...and once that extra is paid online, nothing is due.
+assert.equal(billFrom(b({ payment_status: 'paid', collected_amount: 500 }), items, [200]).balanceDue, 0);
 // Cancelled: nothing due.
 assert.equal(billFrom(b({ status: 'cancelled' }), items, []).balanceDue, 0);
 // Travel, tax and a discount make the lines add up to the total.

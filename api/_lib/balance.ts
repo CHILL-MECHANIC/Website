@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 //             paid offline, so its whole total counts as paid. When an admin raises the price of
 //             such a booking, admin/booking?action=update first records the old total as an
 //             'offline' payment row, so the extra shows up as due.
+//             Cash/UPI recorded by the admin (bookings.collected_amount) is added while status is paid.
 //   due     = total - paid, never below 0; 0 for cancelled bookings. Refunds are ignored.
 
 export type BillLine = { name: string; quantity: number; price: number; lineTotal: number };
@@ -21,7 +22,7 @@ export type Bill = {
   charges: { label: string; amount: number }[];
 };
 
-type BookingRow = { user_id: string; final_amount: number | null; travel_charges: number | null; service_tax: number | null; status: string; payment_status: string };
+type BookingRow = { user_id: string; final_amount: number | null; travel_charges: number | null; service_tax: number | null; status: string; payment_status: string; collected_amount?: number | null };
 type ItemRow = { service_name: string | null; quantity: number | null; price: number | null };
 
 export function billFrom(b: BookingRow, rows: ItemRow[], paidAmounts: number[]): Bill {
@@ -40,7 +41,8 @@ export function billFrom(b: BookingRow, rows: ItemRow[], paidAmounts: number[]):
   ].filter(c => c.amount !== 0);
 
   const recorded = paidAmounts.reduce((s, a) => s + Number(a || 0), 0);
-  const paid = b.payment_status === 'paid' && paidAmounts.length === 0 ? total : Math.round(recorded);
+  const collected = b.payment_status === 'paid' ? Number(b.collected_amount || 0) : 0;
+  const paid = b.payment_status === 'paid' && paidAmounts.length === 0 && !collected ? total : Math.round(recorded + collected);
   const balanceDue = b.status === 'cancelled' ? 0 : Math.max(0, total - paid);
   return { total, paid, balanceDue, status: b.status, paymentStatus: b.payment_status, userId: b.user_id, items, charges };
 }
@@ -55,7 +57,7 @@ export async function paidPayments(supabase: SupabaseClient, bookingId: string):
 /** null when the booking does not exist. Throws on a database error. */
 export async function getBill(supabase: SupabaseClient, bookingId: string): Promise<Bill | null> {
   const [booking, items, paid] = await Promise.all([
-    supabase.from('bookings').select('user_id, final_amount, travel_charges, service_tax, status, payment_status').eq('id', bookingId).maybeSingle(),
+    supabase.from('bookings').select('*').eq('id', bookingId).maybeSingle(),
     supabase.from('booking_items').select('service_name, quantity, price').eq('booking_id', bookingId).order('created_at'),
     paidPayments(supabase, bookingId),
   ]);
