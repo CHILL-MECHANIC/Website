@@ -13,11 +13,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin } from "lucide-react";
+import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin, LocateFixed, Loader2 } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { getCurrentAddress } from "@/hooks/useCustomerLocation";
 
 // Helper to get API base URL
 const getApiBaseUrl = (): string => {
@@ -104,6 +105,24 @@ export default function Cart() {
     pincode: ""
   });
   const [profileAddress, setProfileAddress] = useState<ProfileAddress | null>(null);
+
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState("");
+
+  const fillCurrentLocation = async () => {
+    setLocating(true);
+    setLocationNote("");
+    try {
+      const { street, pincode } = await getCurrentAddress();
+      setUseProfileAddress(false);
+      setServiceAddress(prev => ({ ...prev, streetArea: street, pincode: pincode || prev.pincode }));
+      setLocationNote("Address filled in. Please check it and add your flat number.");
+    } catch (error) {
+      setLocationNote(error instanceof Error ? error.message : "Couldn't get your location.");
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const hasProfileAddress = hasUsableProfileAddress(profileAddress);
   const usingProfile = useProfileAddress && hasProfileAddress;
@@ -404,6 +423,12 @@ export default function Cart() {
                 <MapPin className="h-4 w-4 text-primary" />
                 <Label className="text-base font-semibold">Service Address</Label>
               </div>
+
+              <Button type="button" variant="outline" className="w-full" onClick={fillCurrentLocation} disabled={locating}>
+                {locating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LocateFixed className="mr-2 h-4 w-4" />}
+                {locating ? "Finding you..." : "Use current location"}
+              </Button>
+              {locationNote && <p role="status" className="text-xs text-muted-foreground">{locationNote}</p>}
               
               {/* Same as profile checkbox */}
               {hasProfileAddress && (

@@ -36,6 +36,8 @@ const PAYMENT_STATUSES = ['pending', 'paid', 'pay_later'] as const;
 const NO_TECHNICIAN = 'none';
 
 const schema = z.object({
+  customer_name: z.string().trim().max(100),
+  alternate_phone: z.string().trim().refine(p => !p || /^(\+?91|0)?\d{10}$/.test(p.replace(/[\s-]/g, '')), 'Alternate number must be a 10 digit mobile number'),
   booking_date: z.string().min(1, 'Pick a booking date'),
   booking_time: z.string().min(1, 'Pick a time slot'),
   status: z.enum(STATUSES),
@@ -132,6 +134,7 @@ export default function AdminBookingEdit() {
   const [services, setServices] = useState<Option[]>([]);
   const [parts, setParts] = useState<Option[]>([]);
   const [customer, setCustomer] = useState({ name: '', phone: '' });
+  const [mapUrl, setMapUrl] = useState('');
   const [partsError, setPartsError] = useState('');
   const [meta, setMeta] = useState({ tax: 0, bundle: 0, coupon: 0, paid: false, adminCreated: false, cancelled: false });
   const [initial, setInitial] = useState<FormValues | null>(null);
@@ -157,8 +160,10 @@ export default function AdminBookingEdit() {
       return;
     }
     const b = bookingRes.data;
-    const { data: profile } = await db.from('profiles').select('full_name, phone').eq('user_id', b.user_id).maybeSingle();
+    const { data: profile } = await db.from('profiles').select('*').eq('user_id', b.user_id).maybeSingle();
     const values: FormValues = {
+      customer_name: profile?.full_name || '',
+      alternate_phone: profile?.alternate_phone || '',
       booking_date: b.booking_date || '',
       booking_time: b.booking_time || '',
       status: b.status || 'pending',
@@ -176,6 +181,7 @@ export default function AdminBookingEdit() {
       confirmPaidChange: false,
       notifyCustomer: false,
     };
+    setMapUrl(b.latitude != null && b.longitude != null ? `https://www.google.com/maps?q=${b.latitude},${b.longitude}` : '');
     reset(values);
     setInitial(values);
     setCustomer({ name: profile?.full_name || '', phone: profile?.phone || '' });
@@ -229,10 +235,15 @@ export default function AdminBookingEdit() {
       toast({ title: 'Confirmation needed', description: 'Tick the box that confirms you are changing a paid booking.', variant: 'destructive' });
       return false;
     }
+    if (initial?.customer_name && !values.customer_name) {
+      toast({ title: 'Name is required', description: 'Enter the customer name.', variant: 'destructive' });
+      return false;
+    }
     if (couponError) {
       toast({ title: 'Check the coupon', description: couponError, variant: 'destructive' });
       return false;
     }
+    if (values.status === 'cancelled' && !window.confirm('Cancel this booking? A cancelled booking cannot be edited again.')) return false;
     setSaving(true);
     setServerNote('');
     try {
@@ -251,6 +262,8 @@ export default function AdminBookingEdit() {
           special_instructions: values.special_instructions || null,
           items: values.items,
           ...(couponChanged ? { couponCode } : {}),
+          ...(values.customer_name !== initial?.customer_name ? { customer_name: values.customer_name } : {}),
+          ...(values.alternate_phone !== initial?.alternate_phone ? { alternate_phone: values.alternate_phone } : {}),
           expectedFinalAmount: servicesTotal,
           confirmPaidChange: values.confirmPaidChange,
           notifyCustomer: scheduleChanged && values.notifyCustomer,
@@ -376,6 +389,24 @@ export default function AdminBookingEdit() {
                   </fieldset>
                 </Section>
 
+                <Section title="Customer" hint="Applies to all of this customer's bookings">
+                  <fieldset disabled={locked} className="grid gap-4 sm:grid-cols-3">
+                    <legend className="sr-only">Customer details</legend>
+                    <div>
+                      <Label htmlFor="edit-name" className="mb-2 block">Name</Label>
+                      <Input id="edit-name" autoComplete="off" {...register('customer_name')} />
+                    </div>
+                    <div>
+                      <Label htmlFor="edit-phone" className="mb-2 block">Mobile number</Label>
+                      <Input id="edit-phone" value={customer.phone} readOnly disabled />
+                    </div>
+                    <div>
+                      <Label htmlFor="edit-alt-phone" className="mb-2 block">Alternate number</Label>
+                      <Input id="edit-alt-phone" type="tel" inputMode="tel" autoComplete="off" aria-invalid={!!errors.alternate_phone} {...register('alternate_phone')} />
+                    </div>
+                  </fieldset>
+                </Section>
+
                 <Section title="Visit">
                   <fieldset disabled={locked} className="space-y-6">
                     <legend className="sr-only">Visit details</legend>
@@ -421,6 +452,7 @@ export default function AdminBookingEdit() {
                       <div>
                         <Label htmlFor="edit-address" className="mb-2 block">Address *</Label>
                         <Textarea id="edit-address" rows={2} placeholder="Flat, building, street" {...register('address')} />
+                        {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-blue-600 underline">Customer's location when they booked (map)</a>}
                       </div>
                       <div className="grid gap-4 sm:grid-cols-3">
                         <div>

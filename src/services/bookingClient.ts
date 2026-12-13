@@ -33,6 +33,7 @@ export interface CreateBookingParams {
   serviceAddress?: string;
   paymentMode: 'pay_now' | 'pay_later';
   couponCode?: string; // a claim only; the server works out the discount
+  location?: { latitude: number; longitude: number; accuracy: number };
   items: BookingItem[];
 }
 

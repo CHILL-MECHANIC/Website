@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { createHash, createHmac } from 'crypto';
+import jwt from 'jsonwebtoken';
 
 // Support number fallback
 const SUPPORT_NUMBER = '+919211970031';
@@ -436,6 +438,107 @@ async function handleCallback(req: VercelRequest, res: VercelResponse) {
   return res.status(200).json({ success: true });
 }
 
+// ===== CUSTOMER -> TECHNICIAN MASKED CALL (Airtel C2C) =====
+// Airtel rings the customer first, then the technician. Both see only the masked number.
+// Same account and call flow as the technician app, but the keys stay on the server.
+const C2C_URL = 'https://iqvoice.airtel.in/gateway/airtel-xchange/v2/adv/click-to-call';
+const C2C_CALLER_ID = '7943444285';
+const C2C_CALL_FLOW_ID = 'bf819594-8bf0-4c2b-8dac-148f7165739f';
+const CALL_COOLDOWN_MS = 60_000;
+
+async function handleCall(req: VercelRequest, res: VercelResponse) {
+  const fail = (status: number, message: string) => res.status(status).json({ success: false, message });
+
+  const secret = process.env.SUPABASE_JWT_SECRET || process.env.JWT_SECRET;
+  const appId = process.env.AIRTEL_C2C_APP_ID;
+  const apiKey = process.env.AIRTEL_C2C_API_KEY;
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret || !appId || !apiKey || !supabaseUrl || !serviceKey) {
+    console.error('[C2C] Missing server configuration');
+    return fail(500, 'Calling is not set up yet. Please call support.');
+  }
+
+  let userId = '';
+  try {
+    const token = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    const decoded = jwt.verify(token, secret) as { sub: string; role?: string; aud?: string };
+    if (decoded.role === 'authenticated' || decoded.aud === 'authenticated') userId = decoded.sub;
+  } catch {
+    // handled below
+  }
+  if (!userId) return fail(401, 'Please sign in again.');
+
+  const bookingId = String(req.body?.bookingId || '');
+  if (!/^[0-9a-f-]{36}$/i.test(bookingId)) return fail(400, 'Invalid booking.');
+
+  const supabase = createClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data: booking } = await supabase
+    .from('bookings').select('user_id, status, technician_id').eq('id', bookingId).maybeSingle();
+  if (!booking || booking.user_id !== userId) return fail(404, 'Booking not found.');
+  if (!booking.technician_id || ['completed', 'cancelled'].includes(booking.status)) {
+    return fail(409, 'You can call once a technician is assigned to this booking.');
+  }
+
+  const [{ data: technician }, { data: profile }] = await Promise.all([
+    supabase.from('technicians').select('phone').eq('id', booking.technician_id).maybeSingle(),
+    supabase.from('profiles').select('phone').eq('user_id', userId).maybeSingle(),
+  ]);
+  const from = normalizePhone(String(profile?.phone || ''));
+  const to = normalizePhone(String(technician?.phone || ''));
+  if (from.length !== 10) return fail(409, 'Add your mobile number to your profile first.');
+  if (to.length !== 10) return fail(409, "The technician's number is not available. Please call support.");
+
+  // Each call costs money: one per booking per minute.
+  // ponytail: read-then-insert, two simultaneous taps can both pass. Needs a unique key if abused.
+  const { data: recent } = await supabase
+    .from('activity_logs').select('id')
+    .eq('entity_id', bookingId).eq('action', 'customer_call')
+    .gte('created_at', new Date(Date.now() - CALL_COOLDOWN_MS).toISOString()).limit(1);
+  if (recent?.length) return fail(429, 'We just placed a call. Please wait a minute and try again.');
+  const { error: logError } = await supabase.from('activity_logs').insert({
+    user_type: 'customer', user_id: userId, action: 'customer_call', entity_type: 'booking', entity_id: bookingId,
+  });
+  if (logError) console.error('[C2C] activity log failed:', logError.message);
+
+  const body = JSON.stringify({
+    from: { number: from },
+    to: [{ number: to }],
+    caller_id: C2C_CALLER_ID,
+    to_caller_id: C2C_CALLER_ID,
+    call_flow_id: C2C_CALL_FLOW_ID,
+    record: true,
+    early_media: true,
+    retry: { count: 1 },
+  });
+  const date = new Date().toUTCString();
+  const digest = `SHA-256=${createHash('sha256').update(body).digest('base64')}`;
+  const signature = createHmac('sha256', apiKey).update(`x-date: ${date}\ndigest: ${digest}`).digest('base64');
+
+  try {
+    const response = await fetch(C2C_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Date': date,
+        Digest: digest,
+        Authorization: `hmac username="${appId}", algorithm="hmac-sha256", headers="x-date digest", signature="${signature}"`,
+      },
+      body,
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      console.error('[C2C] Airtel rejected the call:', response.status, (await response.text()).slice(0, 300));
+      return fail(502, "We couldn't place the call. Please try again or call support.");
+    }
+  } catch (error) {
+    console.error('[C2C] request failed:', error instanceof Error ? error.message : error);
+    return fail(502, "We couldn't place the call. Please try again or call support.");
+  }
+
+  return res.status(200).json({ success: true, message: 'Your phone will ring in a few seconds. Answer it to reach your technician.' });
+}
+
 // ===== MAIN HANDLER =====
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS headers
@@ -465,6 +568,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Route based on action
   switch (action) {
+    case 'call':
+      return handleCall(req, res);
     case 'inbound':
       return handleInbound(req, res);
     case 'callback':

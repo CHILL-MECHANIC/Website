@@ -10,12 +10,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Calendar, Clock, Package, Camera, Upload, Ban, AlertCircle } from "lucide-react";
+import { Loader2, Calendar, Clock, Package, Camera, Upload, Ban, AlertCircle, Phone } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import Header from "@/components/Header";
-import { cancelBooking } from "@/services/paymentClient";
+import { cancelBooking, callTechnician } from "@/services/paymentClient";
 
 interface Profile {
   full_name: string;
@@ -36,6 +36,7 @@ interface Booking {
   status: string;
   created_at: string;
   payment_status?: string;
+  technician_id?: string | null;
   booking_items: Array<{
     service_name: string;
     quantity: number;
@@ -66,6 +67,18 @@ export default function UserProfile() {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [bookingToCancel, setBookingToCancel] = useState<{ bookingId: string; hasPaidPayment: boolean } | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [callingId, setCallingId] = useState<string | null>(null);
+
+  const handleCall = async (bookingId: string) => {
+    setCallingId(bookingId);
+    const result = await callTechnician(bookingId);
+    setCallingId(null);
+    toast({
+      title: result.success ? 'Calling your technician' : "Couldn't call",
+      description: result.message,
+      variant: result.success ? 'default' : 'destructive',
+    });
+  };
 
   useEffect(() => {
     if (authProfile) {
@@ -515,6 +528,24 @@ export default function UserProfile() {
                           ))}
                         </div>
                         
+                        {booking.status !== 'completed' && booking.status !== 'cancelled' && (
+                          <div className="mb-3">
+                            <Button
+                              size="sm"
+                              onClick={() => handleCall(booking.id)}
+                              disabled={!booking.technician_id || callingId === booking.id}
+                            >
+                              {callingId === booking.id
+                                ? <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                : <Phone className="h-3 w-3 mr-1" />}
+                              Call technician
+                            </Button>
+                            {!booking.technician_id && (
+                              <p className="mt-1 text-xs text-muted-foreground">Available once a technician is assigned.</p>
+                            )}
+                          </div>
+                        )}
+
                         {/* Status and Actions */}
                         <div className="flex items-center justify-between pt-3 border-t">
                           <Badge className="capitalize">

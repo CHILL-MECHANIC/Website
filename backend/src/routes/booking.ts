@@ -126,6 +126,16 @@ router.post('/create', asyncHandler(async (req: Request, res: Response) => {
     };
   });
 
+  // Same rule as api/_lib/location.ts; a failure here never fails the booking.
+  const { latitude, longitude, accuracy } = req.body?.location || {};
+  if (typeof latitude === 'number' && typeof longitude === 'number' && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+    const { error: locationError } = await supabase
+      .from('bookings')
+      .update({ latitude, longitude, location_accuracy: typeof accuracy === 'number' ? accuracy : null })
+      .eq('id', booking.id);
+    if (locationError) console.error('Location not saved:', locationError.message);
+  }
+
   const { error: itemsError, data: insertedItems } = await supabase
     .from('booking_items')
     .insert(bookingItems)

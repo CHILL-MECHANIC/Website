@@ -36,6 +36,9 @@ const updateSchema = z.object({
   expectedFinalAmount: z.number().finite().optional(),
   confirmPaidChange: z.boolean().optional(),
   notifyCustomer: z.boolean().optional(),
+  // Sent only when the admin changed them. An empty alternate number clears it.
+  customer_name: z.string().trim().min(1).max(100).optional(),
+  alternate_phone: z.string().trim().max(20).optional(),
 });
 
 const verifyAdminToken = (authHeader: string | undefined): { userId: string | null; error: string } => {
@@ -90,6 +93,10 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ success: false, message: `${first.path.join('.') || 'payload'}: ${first.message}` });
   }
   const input = parsed.data;
+  const alternatePhone = input.alternate_phone ? cleanPhone(input.alternate_phone) : null;
+  if (input.alternate_phone && !alternatePhone) {
+    return res.status(400).json({ success: false, message: 'Alternate number must be a 10 digit mobile number.' });
+  }
 
   // 3. Load the current booking and items
   const { data: before } = await supabase.from('bookings').select('*').eq('id', input.bookingId).maybeSingle();
@@ -240,6 +247,20 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // Customer details live on the profile, so they show on all of this customer's bookings.
+  const customerPatch: Record<string, unknown> = {
+    ...(input.customer_name !== undefined ? { full_name: input.customer_name } : {}),
+    ...(input.alternate_phone !== undefined ? { alternate_phone: alternatePhone } : {}),
+  };
+  if (Object.keys(customerPatch).length) {
+    const { data: updated, error: profileError } = await supabase
+      .from('profiles').update(customerPatch).eq('user_id', before.user_id).select('user_id');
+    if (profileError || !updated?.length) {
+      console.error('[Admin edit] profile update failed:', profileError?.message || 'no profile row');
+      warning = 'The booking was saved, but the customer name or alternate number was not.';
+    }
+  }
+
   // 7. Audit trail
   const { error: logError } = await supabase.from('activity_logs').insert({
     user_type: 'admin',
@@ -250,6 +271,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     details: {
       admin_user_id: userId,
       paid_override: paidOverride,
+      customer_changes: customerPatch,
       before: { ...pick(before), items: (oldItems || []).map(itemView) },
       after: { ...pick(after), items: newRows.map(itemView) },
     },

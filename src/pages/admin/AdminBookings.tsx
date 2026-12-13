@@ -51,6 +51,8 @@ interface Booking {
   special_instructions: string | null;
   notes: string | null;
   technician_id: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
   assigned_at: string | null;
   service_address: string | null;
@@ -73,6 +75,7 @@ interface Profile {
   address: string | null;
   address_line2?: string | null;
   pincode?: string | null;
+  alternate_phone?: string | null;
 }
 
 interface BookingItem {
@@ -301,7 +304,7 @@ export default function AdminBookings() {
       const bookingIds = rows.map(b => b.id as string);
       const none = Promise.resolve({ data: [], error: null });
       const [profilesRes, itemsRes, techniciansRes] = await Promise.all([
-        userIds.length ? supabase.from('profiles').select('user_id, full_name, phone, email, address').in('user_id', userIds) : none,
+        userIds.length ? supabase.from('profiles').select('*').in('user_id', userIds) : none,
         bookingIds.length ? supabase.from('booking_items').select('*').in('booking_id', bookingIds) : none,
         technicianIds.length ? supabase.from('technicians').select('*').in('id', technicianIds) : none,
       ]);
@@ -763,6 +766,10 @@ Thank you for choosing Chill Mechanic.`,
 
   // Update booking status directly
   const updateBookingStatus = async (bookingId: string, newStatus: string) => {
+    if (newStatus === 'cancelled') {
+      const name = bookings.find(b => b.id === bookingId)?.customer?.full_name || 'this customer';
+      if (!window.confirm(`Cancel the booking for ${name}? They will be told by SMS.`)) return;
+    }
     try {
       const updateData: any = {
         status: newStatus,
@@ -1215,10 +1222,19 @@ Happy Appliances, Happier Homes`,
                           <Phone className="w-3 h-3" />
                           {booking.customer?.phone || 'N/A'}
                         </p>
+                        {booking.customer?.alternate_phone && (
+                          <p className="text-xs text-gray-500">Alt: {booking.customer.alternate_phone}</p>
+                        )}
                         {booking.service_address && (
                           <p className="text-xs text-gray-400 mt-1 max-w-[200px] truncate" title={booking.service_address}>
                             📍 {booking.service_address}
                           </p>
+                        )}
+                        {booking.latitude != null && booking.longitude != null && (
+                          <a className="text-xs text-blue-600 underline" target="_blank" rel="noreferrer"
+                            href={`https://www.google.com/maps?q=${booking.latitude},${booking.longitude}`}>
+                            Location at booking
+                          </a>
                         )}
                       </div>
                     </TableCell>

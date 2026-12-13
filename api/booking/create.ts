@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import axios from 'axios';
 import { BUNDLE_ITEMS, computeBundleSavings } from '../_lib/bundles.js';
 import { FIRST100, couponDiscount, first100Discount, getCoupon, normalizeCoupon, NOT_ON_249_NOTE } from '../_lib/coupons.js';
+import { parseLocation } from '../_lib/location.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -442,6 +443,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         message: 'Failed to create booking items',
         error: itemsError.message
       });
+    }
+
+    // Saved separately so a booking never fails over its location (or a missing column).
+    const location = parseLocation(body.location);
+    if (location) {
+      const { error: locationError } = await supabase.from('bookings').update(location).eq('id', booking.id);
+      if (locationError) console.error('[Booking] Location not saved:', locationError.message);
     }
 
     console.log('[Booking] Created successfully:', booking.id, 'with', insertedItems?.length, 'items');

@@ -516,3 +516,18 @@ export type {
   RazorpaySuccessResponse,
   RazorpayError
 };
+
+/** Asks the server to connect the customer and their technician through a masked number. */
+export async function callTechnician(bookingId: string): Promise<{ success: boolean; message: string }> {
+  try {
+    const response = await fetch('/api/airtel?action=call', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}` },
+      body: JSON.stringify({ bookingId }),
+    });
+    const data = await response.json();
+    return { success: response.ok && !!data.success, message: data.message || 'Could not place the call.' };
+  } catch {
+    return { success: false, message: 'Could not place the call. Check your connection and try again.' };
+  }
+}

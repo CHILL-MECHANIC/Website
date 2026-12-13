@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { createOrder, verifyPayment, openRazorpayCheckout } from "@/services/paymentClient";
 import { createBooking as apiCreateBooking } from "@/services/bookingClient";
+import { useCustomerLocation } from "@/hooks/useCustomerLocation";
 import { Loader2, Lock, ShieldCheck, CreditCard, Smartphone, Building2, Clock, MapPin } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
@@ -23,6 +24,7 @@ interface BookingData {
 export default function Payment() {
   const navigate = useNavigate();
   const location = useLocation();
+  const gps = useCustomerLocation();
   const { cartItems, getCartTotal, getCartSubtotal, getBundleSavings, couponCode, getCouponDiscount, clearCart, getCartItemsCount } = useCart();
   const { profile, isAuthenticated } = useAuth();
   const { toast } = useToast();
@@ -58,6 +60,7 @@ export default function Payment() {
       serviceAddress: bookingData.serviceAddress || '',
       couponCode: couponCode || undefined,
       paymentMode: isPayLater ? 'pay_later' : 'pay_now',
+      location: gps.location || undefined,
       items: Array.from(cartItems).map(item => ({
         id: item.id,
         bundleId: item.bundleId,
@@ -296,6 +299,11 @@ export default function Payment() {
                         <p className="font-medium">{bookingData.serviceAddress}</p>
                       </div>
                     )}
+                    <div className="col-span-2 text-sm text-muted-foreground" role="status">
+                      {gps.state === 'ready' ? 'Your current location will be shared to help the technician find you.'
+                        : gps.state === 'loading' ? 'Getting your location...'
+                        : <>Location not shared. You can still book. <button type="button" className="underline" onClick={gps.request}>Try again</button></>}
+                    </div>
                     {bookingData.instructions && (
                       <div className="col-span-2">
                         <p className="text-sm text-muted-foreground">Special Instructions</p>
