@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
+import { ChevronDown, LocateFixed, MapPin, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import LocationFindingLoader from "@/components/LocationFindingLoader";
 import { useLocationPlace } from "@/contexts/LocationContext";
 import { getCurrentPlace, searchPlaces, type Place } from "@/hooks/useCustomerLocation";
 
@@ -130,15 +131,18 @@ export default function LocationPicker() {
               />
             </label>
 
-            <button
-              type="button"
-              onClick={useCurrentLocation}
-              disabled={locating}
-              className="mt-3 flex w-full items-center gap-2 rounded-md px-1 py-2 text-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-70"
-            >
-              {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
-              {locating ? "Finding you..." : "Use current location"}
-            </button>
+            {locating ? (
+              <LocationFindingLoader className="mt-3" />
+            ) : (
+              <button
+                type="button"
+                onClick={useCurrentLocation}
+                className="mt-3 flex w-full items-center gap-2 rounded-md px-1 py-2 text-sm font-medium text-primary hover:bg-primary/5"
+              >
+                <LocateFixed className="h-4 w-4" />
+                Use current location
+              </button>
+            )}
             {error && <p role="status" className="px-1 text-xs text-destructive">{error}</p>}
           </div>
 

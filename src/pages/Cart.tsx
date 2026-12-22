@@ -13,7 +13,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin, LocateFixed, Loader2 } from "lucide-react";
+import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin, LocateFixed } from "lucide-react";
+import LocationFindingLoader from "@/components/LocationFindingLoader";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
@@ -424,10 +425,14 @@ export default function Cart() {
                 <Label className="text-base font-semibold">Service Address</Label>
               </div>
 
-              <Button type="button" variant="outline" className="w-full" onClick={fillCurrentLocation} disabled={locating}>
-                {locating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LocateFixed className="mr-2 h-4 w-4" />}
-                {locating ? "Finding you..." : "Use current location"}
-              </Button>
+              {locating ? (
+                <LocationFindingLoader />
+              ) : (
+                <Button type="button" variant="outline" className="w-full" onClick={fillCurrentLocation}>
+                  <LocateFixed className="mr-2 h-4 w-4" />
+                  Use current location
+                </Button>
+              )}
               {locationNote && <p role="status" className="text-xs text-muted-foreground">{locationNote}</p>}
               
               {/* Same as profile checkbox */}
