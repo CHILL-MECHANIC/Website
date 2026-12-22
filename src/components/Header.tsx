@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/hooks/useAdmin";
 import logo from "@/assets/Logo.webp";
 import ServiceSearch from "@/components/ServiceSearch";
+import LocationPicker from "@/components/LocationPicker";
 interface HeaderProps {
   cartItemsCount?: number;
 }
@@ -49,19 +50,24 @@ export default function Header({
     path: "/services/deep-freezer/gurgaon"
   }];
   return <header className="bg-background border-b sticky top-0 z-50">
-      <div className="container mx-auto px-4 py-3 rounded-lg">
-        <div className="flex items-center justify-between">
-          {/* Logo */}
-          <Link to="/" className="flex items-center space-x-2">
-            <img src={logo} alt="The Chill Mechanic" className="h-10 w-10" />
-            <span className="text-xl font-bold">
-              <span className="text-[#1277BD]">CHILL</span>
-              <span className="text-[#FBB044]"> MECHANIC</span>
-            </span>
-          </Link>
+      <div className="container mx-auto px-4 rounded-lg">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:flex-nowrap">
+          {/* Logo and location */}
+          <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:gap-3">
+            <Link to="/" className="order-1 flex shrink-0 items-center gap-2 lg:order-none">
+              <img src={logo} alt="The Chill Mechanic" className="h-10 w-10" />
+              <span className="flex flex-col leading-none">
+                <span className="text-sm font-bold tracking-wide text-[#1277BD] sm:text-base">CHILL</span>
+                <span className="text-sm font-bold tracking-wide text-[#FBB044] sm:text-base">MECHANIC</span>
+              </span>
+            </Link>
+            <div className="order-3 w-full min-w-0 lg:order-none lg:w-auto lg:min-w-0 lg:max-w-[16rem] lg:flex-1">
+              <LocationPicker />
+            </div>
+          </div>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center space-x-6">
+          <nav className="hidden lg:flex shrink-0 items-center space-x-6">
             <Link to="/" className="hover:text-primary transition-colors">HOME</Link>
             
             <DropdownMenu>
@@ -79,7 +85,7 @@ export default function Header({
           </nav>
 
           {/* Cart, Profile and CTA */}
-          <div className="flex items-center space-x-4">
+          <div className="order-2 ml-auto flex shrink-0 items-center justify-end space-x-4 lg:order-none lg:ml-0 lg:flex-1">
             <Link to="/cart" className="relative">
               <ShoppingCart className="h-6 w-6 hover:text-primary transition-colors" />
               {cartItemsCount > 0 && <Badge variant="secondary" className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs">
@@ -92,7 +98,7 @@ export default function Header({
             {/* Profile Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="hidden md:inline-flex">
+                <Button variant="ghost" size="sm" className="hidden lg:inline-flex">
                   <User className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
@@ -122,19 +128,19 @@ export default function Header({
               </DropdownMenuContent>
             </DropdownMenu>
             
-            <Button variant="default" className="hidden md:inline-flex" asChild>
+            <Button variant="default" className="hidden lg:inline-flex" asChild>
               <a href={appStoreUrl} target="_blank" rel="noopener noreferrer nofollow">Get The App</a>
             </Button>
 
             {/* Mobile menu button */}
-            <Button variant="ghost" size="sm" className="md:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
+            <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
               {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </Button>
           </div>
         </div>
 
         {/* Mobile Navigation */}
-        {isMenuOpen && <nav className="mt-4 pb-4 md:hidden border-t pt-4">
+        {isMenuOpen && <nav className="mt-4 pb-4 lg:hidden border-t pt-4">
             <div className="flex flex-col space-y-3">
               <Link to="/" className="hover:text-primary transition-colors" onClick={() => setIsMenuOpen(false)}>
                 Home

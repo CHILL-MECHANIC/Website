@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { CartProvider } from "@/contexts/CartContext";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { LocationProvider } from "@/contexts/LocationContext";
 import Index from "./pages/Index";
 import { ServiceCityOrItem, ServiceTypeRedirect } from "./pages/ServiceRoute";
 import Cart from "./pages/Cart";
@@ -41,6 +42,7 @@ const App = () => (
     <TooltipProvider>
       <AuthProvider>
         <CartProvider>
+          <LocationProvider>
           <Toaster />
           <Sonner />
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -79,6 +81,7 @@ const App = () => (
             </Routes>
             </React.Suspense>
           </BrowserRouter>
+          </LocationProvider>
         </CartProvider>
       </AuthProvider>
     </TooltipProvider>
