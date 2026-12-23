@@ -50,7 +50,7 @@ export default function Header({
     path: "/services/deep-freezer/gurgaon"
   }];
   return <header className="bg-background border-b sticky top-0 z-50">
-      <div className="container mx-auto px-4 rounded-lg">
+      <div className="container mx-auto px-3 rounded-lg">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:flex-nowrap">
           {/* Logo and location */}
           <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:gap-3">
