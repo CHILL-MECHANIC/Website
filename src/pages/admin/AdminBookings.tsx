@@ -261,11 +261,16 @@ export default function AdminBookings() {
       // Untyped handle (as in AdminBookingEdit): the generated types lack created_by_admin and
       // reassigning the typed builder hits TS2589. Regenerate the types to drop this.
       const db = supabase as unknown as SupabaseClient;
-      let query = db.from('bookings').select('*', { count: 'exact' }).order('created_at', { ascending: false });
-      if (statusFilter !== 'all') query = query.eq('status', statusFilter);
-      if (sourceFilter === 'admin') query = query.eq('created_by_admin', true);
-      else if (sourceFilter === 'customer') query = query.not('created_by_admin', 'is', true);
-      if (dateFilter) query = query.eq('booking_date', dateFilter);
+      let orFilter = '';
+      // A fresh builder per call: postgrest filters mutate the builder they're called on.
+      const build = () => {
+        let query = db.from('bookings').select('*', { count: 'exact' });
+        if (statusFilter !== 'all') query = query.eq('status', statusFilter);
+        if (sourceFilter === 'admin') query = query.eq('created_by_admin', true);
+        else if (sourceFilter === 'customer') query = query.not('created_by_admin', 'is', true);
+        if (dateFilter) query = query.eq('booking_date', dateFilter);
+        return orFilter ? query.or(orFilter) : query;
+      };
 
       const q = debouncedSearch;
       if (q) {
@@ -290,14 +295,34 @@ export default function AdminBookings() {
           setTotalMatching(0);
           return;
         }
-        query = query.or(conds.join(','));
+        orFilter = conds.join(',');
       }
 
       const from = page * PAGE_SIZE;
-      const { data: bookingsData, count, error: bookingsError } = await query.range(from, from + PAGE_SIZE - 1);
-      if (bookingsError) throw bookingsError;
-      setTotalMatching(count || 0);
-      const rows = bookingsData || [];
+      // Upcoming first (soonest date/time on top), then past bookings, most recent first.
+      // Two segments so server-side paging stays correct: [0, U) upcoming, the rest past.
+      const today = new Date().toLocaleDateString('en-CA');
+      const to = from + PAGE_SIZE - 1;
+      const up = await build().gte('booking_date', today)
+        .order('booking_date').order('booking_time').range(from, to);
+      if (up.error) throw up.error;
+      const upCount = up.count || 0;
+      let rows = up.data || [];
+      let total = upCount;
+      if (rows.length < PAGE_SIZE) {
+        const pastFrom = Math.max(0, from - upCount);
+        const past = await build().lt('booking_date', today)
+          .order('booking_date', { ascending: false }).order('booking_time', { ascending: false })
+          .range(pastFrom, pastFrom + PAGE_SIZE - rows.length - 1);
+        if (past.error) throw past.error;
+        rows = [...rows, ...(past.data || [])];
+        total += past.count || 0;
+      } else {
+        const c = await build().lt('booking_date', today).limit(1);
+        if (c.error) throw c.error;
+        total += c.count || 0;
+      }
+      setTotalMatching(total);
 
       const userIds = [...new Set(rows.map(b => b.user_id).filter(Boolean))] as string[];
       const technicianIds = [...new Set(rows.map(b => b.technician_id).filter(Boolean))] as string[];
