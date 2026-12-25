@@ -1,15 +1,15 @@
 
-const imageModules = import.meta.glob("../assets/*.png", {
+const imageModules = import.meta.glob("../assets/*.webp", {
   eager: true,
   import: "default",
 }) as Record<string, string>;
 
-// Build a lookup keyed by the filename without its .png extension,
+// Build a lookup keyed by the filename without its .webp extension,
 // so the mappings below can reference the human-readable names.
 const imagesByName: Record<string, string> = {};
 for (const path in imageModules) {
-  const filename = path.split("/").pop()?.replace(/\.png$/i, "");
-  if (filename) {
+  const filename = path.split("/").pop()?.replace(/\.webp$/i, "");
+  if (filename && filename !== "Logo") {
     imagesByName[filename] = imageModules[path];
   }
 }
