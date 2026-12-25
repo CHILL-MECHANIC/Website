@@ -7,7 +7,7 @@ export default function Footer() {
   return (
     <>
       {/* Mobile Footer */}
-      <footer className="bg-card border-t md:hidden pb-20">
+      <footer className="site-footer bg-card border-t md:hidden pb-20">
         <div className="container mx-auto px-4 py-6">
           {/* Logo */}
           <div className="flex justify-center mb-4">
@@ -62,7 +62,7 @@ export default function Footer() {
       </footer>
 
       {/* Desktop Footer */}
-      <footer className="bg-card border-t hidden md:block">
+      <footer className="site-footer bg-card border-t hidden md:block">
       <div className="container mx-auto px-4 py-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Company Info */}

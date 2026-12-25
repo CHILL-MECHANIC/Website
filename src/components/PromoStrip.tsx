@@ -3,7 +3,7 @@ import { Sparkles } from 'lucide-react';
 export default function PromoStrip() {
   return (
     <section
-      className="bg-[#E53935] text-primary-foreground py-2.5 overflow-hidden"
+      className="promo-strip bg-[#E53935] text-primary-foreground py-2.5 overflow-hidden"
       aria-label="Offer: use code FIRST100 on our mobile app and get 100 rupees off on your first service"
     >
       <div className="flex whitespace-nowrap">
