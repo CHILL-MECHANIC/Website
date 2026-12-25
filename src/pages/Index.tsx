@@ -171,7 +171,7 @@ const Index = () => {
       <Header cartItemsCount={getCartItemsCount()} />
       
       {/* Hero Section */}
-      <section className="relative bg-gradient-to-r from-primary/90 to-primary/70 text-primary-foreground py-16 bg-cover bg-center bg-no-repeat overflow-hidden" style={{
+      <section className="home-hero relative bg-gradient-to-r from-primary/90 to-primary/70 text-primary-foreground py-16 bg-cover bg-center bg-no-repeat overflow-hidden" style={{
       backgroundImage: `url(${heroBackground})`
     }}>
         <div className="absolute inset-0 bg-black/40 backdrop-blur-[0.5px]"></div>
