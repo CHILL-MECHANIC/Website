@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, ShoppingCart, User, Download } from "lucide-react";
+import { Menu, X, ShoppingCart, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -9,13 +9,13 @@ import { useAdmin } from "@/hooks/useAdmin";
 import logo from "@/assets/Logo.webp";
 import ServiceSearch from "@/components/ServiceSearch";
 import LocationPicker from "@/components/LocationPicker";
+import { AppDownloadLink } from "@/components/AppStoreDownload";
 interface HeaderProps {
   cartItemsCount?: number;
 }
 export default function Header({
   cartItemsCount = 0
 }: HeaderProps) {
-  const appStoreUrl = "https://play.google.com/store/apps/details?id=com.connoissuerbeta.ChillMechanic";
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const {
     profile,
@@ -129,19 +129,8 @@ export default function Header({
             </DropdownMenu>
             
             <Button variant="default" className="hidden lg:inline-flex" asChild>
-              <a href={appStoreUrl} target="_blank" rel="noopener noreferrer nofollow">Get The App</a>
+              <AppDownloadLink />
             </Button>
-
-            <a
-              href={appStoreUrl}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              className="lg:hidden"
-              aria-label="Download the app"
-              title="Download the app"
-            >
-              <Download className="h-6 w-6 hover:text-primary transition-colors" />
-            </a>
 
             {/* Mobile menu button */}
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
@@ -184,9 +173,7 @@ export default function Header({
                 </Link>}
               
               <Button variant="default" className="w-full mt-4" asChild>
-                <a href={appStoreUrl} target="_blank" rel="noopener noreferrer nofollow" onClick={() => setIsMenuOpen(false)}>
-                  Get The App
-                </a>
+                <AppDownloadLink onClick={() => setIsMenuOpen(false)} />
               </Button>
             </div>
           </nav>}

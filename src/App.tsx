@@ -34,6 +34,7 @@ import GalleryPage from "./pages/GalleryPage";
 import PaymentHistory from "./pages/PaymentHistory";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { FestiveTheme } from "./components/Festive";
+import AppDownloadSection from "./components/AppDownloadSection";
 import LaunchSplash from "./components/LaunchSplash";
 
 const queryClient = new QueryClient();
@@ -49,6 +50,7 @@ const App = () => (
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <ScrollToTop />
             <FestiveTheme />
+            <AppDownloadSection />
             <LaunchSplash />
             <React.Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
             <Routes>
