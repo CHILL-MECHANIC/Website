@@ -36,6 +36,8 @@ const updateSchema = z.object({
   expectedFinalAmount: z.number().finite().optional(),
   confirmPaidChange: z.boolean().optional(),
   notifyCustomer: z.boolean().optional(),
+  // Sent only when recreating a cancelled booking. Normal edits of cancelled bookings stay blocked.
+  recreate: z.boolean().optional(),
   // Sent only when the admin changed them. An empty alternate number clears it.
   customer_name: z.string().trim().min(1).max(100).optional(),
   alternate_phone: z.string().trim().max(20).optional(),
@@ -102,7 +104,14 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
   const { data: before } = await supabase.from('bookings').select('*').eq('id', input.bookingId).maybeSingle();
   if (!before) return res.status(404).json({ success: false, message: 'Booking not found' });
   if (before.status === 'cancelled') {
-    return res.status(409).json({ success: false, code: 'CANCELLED', message: 'Cancelled bookings cannot be edited.' });
+    if (!input.recreate) {
+      return res.status(409).json({ success: false, code: 'CANCELLED', message: 'Cancelled bookings cannot be edited.' });
+    }
+    if (input.status === 'cancelled') {
+      return res.status(400).json({ success: false, message: 'Recreating a booking must set a status other than cancelled.' });
+    }
+  } else if (input.recreate) {
+    return res.status(409).json({ success: false, message: 'Only cancelled bookings can be recreated.' });
   }
   const { data: oldItems, error: itemsLoadError } = await supabase.from('booking_items').select('*').eq('booking_id', input.bookingId);
   if (itemsLoadError) return res.status(500).json({ success: false, message: 'Could not load booking items' });
@@ -206,6 +215,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
   if (input.status !== before.status) {
     const stamp: Record<string, string> = { assigned: 'assigned_at', accepted: 'accepted_at', in_progress: 'started_at', completed: 'completed_at', cancelled: 'cancelled_at' };
     if (stamp[input.status]) patch[stamp[input.status]] = now;
+    if (before.status === 'cancelled' && input.status !== 'cancelled') patch.cancelled_at = null;
   }
 
   const { data: after, error: updateError } = await supabase.from('bookings').update(patch).eq('id', input.bookingId).select().single();
@@ -265,7 +275,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
   const { error: logError } = await supabase.from('activity_logs').insert({
     user_type: 'admin',
     user_id: userId,
-    action: paidOverride ? 'booking_edit_paid_override' : 'booking_edit',
+    action: paidOverride ? 'booking_edit_paid_override' : (input.recreate && before.status === 'cancelled' ? 'booking_recreate' : 'booking_edit'),
     entity_type: 'booking',
     entity_id: input.bookingId,
     details: {

@@ -1327,6 +1327,18 @@ Happy Appliances, Happier Homes`,
                           <Pencil className="w-4 h-4" />
                         </Button>
 
+                        {booking.status === 'cancelled' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            title="Recreate booking"
+                            aria-label="Recreate booking"
+                            onClick={() => navigate(`/admin/bookings/${booking.id}?recreate=1`)}
+                          >
+                            <RefreshCw className="w-4 h-4" />
+                          </Button>
+                        )}
+
                         <Button
                           size="sm"
                           variant="outline"

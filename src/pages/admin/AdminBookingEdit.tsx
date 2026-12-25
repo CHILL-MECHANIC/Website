@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -122,6 +122,8 @@ function Picker({ label, placeholder, empty, options, onPick }: { label: string;
 
 export default function AdminBookingEdit() {
   const { bookingId = '' } = useParams();
+  const [searchParams] = useSearchParams();
+  const recreateRequested = searchParams.get('recreate') === '1';
   const navigate = useNavigate();
   const { toast } = useToast();
   const { isAdmin, loading: adminLoading } = useAdmin();
@@ -166,7 +168,7 @@ export default function AdminBookingEdit() {
       alternate_phone: profile?.alternate_phone || '',
       booking_date: b.booking_date || '',
       booking_time: b.booking_time || '',
-      status: b.status || 'pending',
+      status: recreateRequested && b.status === 'cancelled' ? 'pending' : (b.status || 'pending'),
       payment_status: b.payment_status || 'pending',
       technician_id: b.technician_id || NO_TECHNICIAN,
       address: b.address || b.service_address || '',
@@ -187,7 +189,7 @@ export default function AdminBookingEdit() {
     setCustomer({ name: profile?.full_name || '', phone: profile?.phone || '' });
     setMeta({ tax: Number(b.service_tax || 0), bundle: Number(b.bundle_discount || 0), coupon: Number(b.coupon_discount || 0), paid: b.payment_status === 'paid', adminCreated: !!b.created_by_admin, cancelled: b.status === 'cancelled' });
     setLoaded(true);
-  }, [bookingId, reset]);
+  }, [bookingId, recreateRequested, reset]);
 
   useEffect(() => {
     if (!isAdmin || !bookingId) return;
@@ -228,6 +230,7 @@ export default function AdminBookingEdit() {
   const needsPaidConfirm = meta.paid && !!initial && moneyKey(v as FormValues) !== moneyKey(initial);
   const scheduleChanged = !!initial && (v.booking_date !== initial.booking_date || v.booking_time !== initial.booking_time || v.technician_id !== initial.technician_id);
   const dirty = useMemo(() => !!initial && JSON.stringify({ ...v, confirmPaidChange: false }) !== JSON.stringify({ ...initial, confirmPaidChange: false }), [v, initial]);
+  const recreating = loaded && meta.cancelled && recreateRequested;
 
   /** Saves the form. Returns true when the server accepted it. */
   const persist = async (values: FormValues): Promise<boolean> => {
@@ -241,6 +244,10 @@ export default function AdminBookingEdit() {
     }
     if (couponError) {
       toast({ title: 'Check the coupon', description: couponError, variant: 'destructive' });
+      return false;
+    }
+    if (recreating && values.status === 'cancelled') {
+      toast({ title: 'Choose a new status', description: 'Save with Pending, or Discard to keep this booking cancelled.', variant: 'destructive' });
       return false;
     }
     if (values.status === 'cancelled' && !window.confirm('Cancel this booking? A cancelled booking cannot be edited again.')) return false;
@@ -267,6 +274,7 @@ export default function AdminBookingEdit() {
           expectedFinalAmount: servicesTotal,
           confirmPaidChange: values.confirmPaidChange,
           notifyCustomer: scheduleChanged && values.notifyCustomer,
+          ...(recreating ? { recreate: true } : {}),
         },
       });
       const extras = [
@@ -275,7 +283,8 @@ export default function AdminBookingEdit() {
         data.smsNote || '',
         data.warning || '',
       ].filter(Boolean).join(' ');
-      toast({ title: 'Booking saved', description: extras || 'Your changes are saved.' });
+      toast({ title: recreating ? 'Booking recreated' : 'Booking saved', description: extras || (recreating ? 'The booking is active again.' : 'Your changes are saved.') });
+      if (recreating) navigate(`/admin/bookings/${bookingId}`, { replace: true });
       await Promise.all([load(), bill.refresh()]);
       return true;
     } catch (error) {
@@ -303,7 +312,7 @@ export default function AdminBookingEdit() {
   }
 
   const firstError = firstMessage(errors);
-  const locked = meta.cancelled;
+  const locked = meta.cancelled && !recreating;
 
   return (
     <div className="flex min-h-screen bg-gray-50">
@@ -341,6 +350,9 @@ export default function AdminBookingEdit() {
               <div className="min-w-0 space-y-6">
                 {locked && (
                   <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">This booking is cancelled, so it can't be edited.</p>
+                )}
+                {recreating && (
+                  <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">This booking is cancelled. Review the details, then Save to set it to Pending, or Discard to keep it cancelled.</p>
                 )}
 
                 <Section id="services" title="Services and parts" hint={fields.length ? `${fields.length} ${fields.length === 1 ? 'line' : 'lines'}` : undefined}>
@@ -526,9 +538,16 @@ export default function AdminBookingEdit() {
 
                 {/* Save bar: pinned to the bottom of the screen on phones, last card in the column on desktop. */}
                 <div className="fixed inset-x-0 bottom-0 z-10 flex gap-2 border-t border-gray-200 bg-white p-3 lg:static lg:rounded-xl lg:border lg:p-4">
-                  <Button type="button" variant="outline" className="flex-1" disabled={!dirty || saving} onClick={() => initial && reset(initial)}>Discard</Button>
-                  <Button type="submit" className="flex-1" disabled={!dirty || saving || locked}>
-                    {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</> : <><Save className="mr-2 h-4 w-4" />{dirty ? 'Save changes' : 'Saved'}</>}
+                  <Button type="button" variant="outline" className="flex-1" disabled={saving || (!recreating && !dirty)} onClick={() => {
+                    if (recreating) {
+                      if (dirty && !window.confirm('Discard this recreate? The booking will stay cancelled.')) return;
+                      navigate('/admin/bookings');
+                      return;
+                    }
+                    if (initial) reset(initial);
+                  }}>Discard</Button>
+                  <Button type="submit" className="flex-1" disabled={saving || locked || (!dirty && !recreating)}>
+                    {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</> : <><Save className="mr-2 h-4 w-4" />{recreating ? 'Save' : dirty ? 'Save changes' : 'Saved'}</>}
                   </Button>
                 </div>
               </aside>
