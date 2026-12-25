@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, ShoppingCart, User } from "lucide-react";
+import { Menu, X, ShoppingCart, User, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -131,6 +131,17 @@ export default function Header({
             <Button variant="default" className="hidden lg:inline-flex" asChild>
               <a href={appStoreUrl} target="_blank" rel="noopener noreferrer nofollow">Get The App</a>
             </Button>
+
+            <a
+              href={appStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="lg:hidden"
+              aria-label="Download the app"
+              title="Download the app"
+            >
+              <Download className="h-6 w-6 hover:text-primary transition-colors" />
+            </a>
 
             {/* Mobile menu button */}
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
