@@ -62,3 +62,6 @@ TROUBLESHOOTING.md
 /*.md
 /.impeccable
 .env.example
+
+# Supabase temporary files
+supabase/.temp/

@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 
-const SUPABASE_URL = "https://rpfltpgarjkvkijvjsdt.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJwZmx0cGdhcmprdmtpanZqc2R0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTcyNDcxNDgsImV4cCI6MjA3MjgyMzE0OH0.zqj8y2d4eWi_JQQI7ZN48j1U6jv_pEcKWKe7jCs37_Y";
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;;
+const SUPABASE_PUBLISHABLE_KEY =  import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 // Sign-in is our phone OTP (api/auth.ts), not Supabase Auth. Its token is signed with the project's
 // JWT secret (SUPABASE_JWT_SECRET), so sending it here makes Postgres see the real user and RLS
