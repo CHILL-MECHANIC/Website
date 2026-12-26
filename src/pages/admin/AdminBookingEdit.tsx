@@ -62,6 +62,23 @@ type FormValues = z.infer<typeof schema>;
 interface Option { id: string; name: string; price?: number; service_type?: string }
 
 const pretty = (s: string) => s.replace('_', ' ').replace(/^\w/, c => c.toUpperCase());
+
+// Same tints as the admin dashboard, so status is readable at a glance.
+const BOOKING_STATUS_STYLE: Record<string, string> = {
+  pending: 'border-amber-200 bg-amber-50 text-amber-800',
+  assigned: 'border-blue-200 bg-blue-50 text-blue-800',
+  accepted: 'border-blue-200 bg-blue-50 text-blue-800',
+  in_progress: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+  completed: 'border-green-200 bg-green-50 text-green-800',
+  cancelled: 'border-gray-200 bg-gray-100 text-gray-600',
+};
+const PAYMENT_STATUS_STYLE: Record<string, string> = {
+  paid: 'border-green-300 bg-green-100 text-green-800',
+  pay_later: 'border-blue-300 bg-blue-100 text-blue-800',
+  pending: 'border-orange-300 bg-orange-100 text-orange-800',
+};
+const paymentLabel = (status: string) =>
+  status === 'paid' ? 'Paid' : status === 'pay_later' ? 'Pay Later' : status === 'pending' ? 'Pending' : pretty(status);
 const withCurrent = (list: readonly string[], current?: string) =>
   current && !list.includes(current) ? [current, ...list] : [...list];
 
@@ -322,7 +339,7 @@ export default function AdminBookingEdit() {
           <Link to="/admin/bookings" onClick={leave} className="mb-3 inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900">
             <ArrowLeft className="h-4 w-4" aria-hidden /> Bookings
           </Link>
-          <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
               <h1 className="truncate text-2xl font-bold text-gray-900">{customer.name || 'Edit booking'}</h1>
               <p className="mt-1 text-sm text-gray-600">
@@ -331,9 +348,20 @@ export default function AdminBookingEdit() {
               </p>
             </div>
             {loaded && (
-              <div className="flex gap-2 text-xs font-medium">
-                <span className="whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1 text-gray-700">{pretty(v.status)}</span>
-                <span className="whitespace-nowrap rounded-full border border-gray-300 bg-white px-2.5 py-1 text-gray-700">{pretty(v.payment_status)}</span>
+              <div className="flex items-end gap-4 sm:gap-5">
+                <div>
+                  <p className="mb-1 text-xs font-medium text-gray-500">Booking status</p>
+                  <span className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-semibold ${BOOKING_STATUS_STYLE[v.status] || 'border-gray-200 bg-gray-100 text-gray-700'}`}>
+                    {pretty(v.status)}
+                  </span>
+                </div>
+                <div className="hidden h-12 w-px bg-gray-300 sm:block" aria-hidden />
+                <div>
+                  <p className="mb-1 text-xs font-medium text-gray-500">Payment status</p>
+                  <span className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-semibold ${PAYMENT_STATUS_STYLE[v.payment_status] || 'border-gray-200 bg-gray-100 text-gray-700'}`}>
+                    {paymentLabel(v.payment_status)}
+                  </span>
+                </div>
               </div>
             )}
           </header>
