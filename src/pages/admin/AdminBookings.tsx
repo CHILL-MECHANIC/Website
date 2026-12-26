@@ -1627,7 +1627,7 @@ Happy Appliances, Happier Homes`,
                             <button
                               type="button"
                               onClick={() => selectCustomer(c)}
-                              className="w-full px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                              className="no-btn-elastic w-full px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
                             >
                               <div className="flex items-baseline justify-between gap-3">
                                 <span className="truncate font-medium">{c.full_name || 'Unnamed customer'}</span>

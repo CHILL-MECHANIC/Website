@@ -47,7 +47,7 @@ export default function BlogPage() {
           <button
             type="button"
             onClick={() => navigate(`/blog/${featured.id}`)}
-            className="w-full max-w-6xl mx-auto bg-gradient-to-r from-primary/10 via-secondary/10 to-primary/10 border rounded-2xl p-6 md:p-8 text-left hover:shadow-lg transition-shadow"
+            className="no-btn-elastic w-full max-w-6xl mx-auto bg-gradient-to-r from-primary/10 via-secondary/10 to-primary/10 border rounded-2xl p-6 md:p-8 text-left hover:shadow-lg transition-shadow"
           >
             <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-2">Featured Guide</p>
             <h2 className="text-2xl md:text-3xl font-bold mb-3">{featured.title}</h2>

@@ -137,7 +137,7 @@ export default function LocationPicker() {
               <button
                 type="button"
                 onClick={useCurrentLocation}
-                className="mt-3 flex w-full items-center gap-2 rounded-md px-1 py-2 text-sm font-medium text-primary hover:bg-primary/5"
+                className="no-btn-elastic mt-3 flex w-full items-center gap-2 rounded-md px-1 py-2 text-sm font-medium text-primary hover:bg-primary/5"
               >
                 <LocateFixed className="h-4 w-4" />
                 Use current location
@@ -156,7 +156,7 @@ export default function LocationPicker() {
                     key={`${item.label}-${item.latitude}-${item.longitude}`}
                     type="button"
                     onClick={() => chooseSuggestion(item)}
-                    className="flex w-full items-start gap-2 border-b border-border/60 px-4 py-3 text-left last:border-b-0 hover:bg-background"
+                    className="no-btn-elastic flex w-full items-start gap-2 border-b border-border/60 px-4 py-3 text-left last:border-b-0 hover:bg-background"
                   >
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     <span className="text-sm">{item.label}</span>
@@ -174,7 +174,7 @@ export default function LocationPicker() {
                     type="button"
                     onClick={() => choosePopularArea(area)}
                     disabled={searching}
-                    className="flex w-full items-start gap-2 px-4 py-2.5 text-left hover:bg-background disabled:opacity-70"
+                    className="no-btn-elastic flex w-full items-start gap-2 px-4 py-2.5 text-left hover:bg-background disabled:opacity-70"
                   >
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     <span className="text-sm">{area}</span>

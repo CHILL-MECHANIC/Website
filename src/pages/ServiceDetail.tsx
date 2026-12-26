@@ -511,7 +511,7 @@ export default function ServiceDetail() {
                         if (i === 0) return;
                         setShowFullContent((prev) => !prev);
                       }}
-                      className="w-full text-left py-4 flex items-center justify-between hover:bg-muted/30 transition-colors rounded-sm"
+                      className="no-btn-elastic w-full text-left py-4 flex items-center justify-between hover:bg-muted/30 transition-colors rounded-sm"
                       disabled={i === 0}
                       aria-expanded={isExpanded}
                       aria-controls={sectionId}
