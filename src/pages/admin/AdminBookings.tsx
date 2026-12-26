@@ -305,9 +305,17 @@ export default function AdminBookings() {
       const to = from + PAGE_SIZE - 1;
       const up = await build().gte('booking_date', today)
         .order('booking_date').order('booking_time').range(from, to);
-      if (up.error) throw up.error;
-      const upCount = up.count || 0;
+      let upCount = up.count || 0;
       let rows = up.data || [];
+      // Page 2 asks for upcoming rows past the end of that set. Supabase returns 416.
+      // Keep the count, then fill the page from past bookings as before.
+      if (up.error) {
+        if (up.error.code !== 'PGRST103' && up.status !== 416) throw up.error;
+        const counted = await build().gte('booking_date', today).limit(1);
+        if (counted.error) throw counted.error;
+        upCount = counted.count || 0;
+        rows = [];
+      }
       let total = upCount;
       if (rows.length < PAGE_SIZE) {
         const pastFrom = Math.max(0, from - upCount);
