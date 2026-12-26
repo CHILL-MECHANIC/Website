@@ -109,7 +109,8 @@ interface BookingWithDetails extends Booking {
   technician?: Technician;
 }
 
-type StatusFilter = 'all' | 'pending' | 'assigned' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
+type StatusFilter = 'all' | 'active' | 'pending' | 'assigned' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
+const ACTIVE_BOOKING_STATUSES = ['pending', 'assigned', 'accepted'];
 type SourceFilter = 'all' | 'admin' | 'customer';
 
 // Booking flows await the SMS call before clearing their loading state, so a stalled
@@ -214,7 +215,8 @@ export default function AdminBookings() {
     assigned: 0,
     inProgress: 0,
     completed: 0,
-    cancelled: 0
+    cancelled: 0,
+    active: 0
   });
 
   // Redirect non-admins
@@ -246,12 +248,14 @@ export default function AdminBookings() {
       else if (status) q = q.eq('status', status);
       return q;
     };
-    const [total, pending, assigned, inProgress, completed, cancelled] = await Promise.all([
+    const [total, pending, assigned, inProgress, completed, cancelled, active] = await Promise.all([
       countFor(), countFor('pending'), countFor('assigned'), countFor(['in_progress', 'accepted']), countFor('completed'), countFor('cancelled'),
+      countFor(ACTIVE_BOOKING_STATUSES),
     ]);
     setStats({
       total: total.count || 0, pending: pending.count || 0, assigned: assigned.count || 0,
       inProgress: inProgress.count || 0, completed: completed.count || 0, cancelled: cancelled.count || 0,
+      active: active.count || 0,
     });
   }, []);
 
@@ -265,7 +269,8 @@ export default function AdminBookings() {
       // A fresh builder per call: postgrest filters mutate the builder they're called on.
       const build = () => {
         let query = db.from('bookings').select('*', { count: 'exact' });
-        if (statusFilter !== 'all') query = query.eq('status', statusFilter);
+        if (statusFilter === 'active') query = query.in('status', ACTIVE_BOOKING_STATUSES);
+        else if (statusFilter !== 'all') query = query.eq('status', statusFilter);
         if (sourceFilter === 'admin') query = query.eq('created_by_admin', true);
         else if (sourceFilter === 'customer') query = query.not('created_by_admin', 'is', true);
         if (dateFilter) query = query.eq('booking_date', dateFilter);
@@ -1075,7 +1080,15 @@ Happy Appliances, Happier Homes`,
             )}
           </div>
           
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant={statusFilter === 'active' ? 'default' : 'outline'}
+              onClick={() => setStatusFilter('active')}
+              className={statusFilter === 'active' ? 'ring-2 ring-primary ring-offset-2' : ''}
+            >
+              Active Bookings
+              <Badge variant="secondary" className="ml-2 tabular-nums">{stats.active}</Badge>
+            </Button>
             <Button onClick={() => setCreateModalOpen(true)} className="bg-green-600 hover:bg-green-700">
               <Plus className="w-4 h-4 mr-2" />
               Create Booking
@@ -1145,6 +1158,7 @@ Happy Appliances, Happier Homes`,
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="active">Active Bookings</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="assigned">Assigned</SelectItem>
               <SelectItem value="accepted">Accepted</SelectItem>
