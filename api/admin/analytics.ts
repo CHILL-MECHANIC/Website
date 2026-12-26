@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import jwt from 'jsonwebtoken';
-import { buildAnalytics, calendarMonthBounds, kolkataDayStart, resolveRange, technicianTickets } from '../_lib/analyticsAgg';
+import { buildAnalytics, calendarMonthBounds, kolkataDayStart, resolveRange, technicianTickets } from '../_lib/analyticsAgg.js';
 
 const verifyAdminToken = (authHeader: string | undefined): { userId: string | null; error: string } => {
   if (!authHeader?.startsWith('Bearer ')) return { userId: null, error: 'Authorization required' };
