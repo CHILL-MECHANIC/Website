@@ -104,7 +104,7 @@ export default function LocationPicker() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex min-w-0 w-full max-w-full items-center gap-1 rounded-md px-1 py-1 text-left hover:bg-muted/60"
+        className="nav-elastic flex min-w-0 w-full max-w-full items-center gap-1 rounded-md px-1 py-1 text-left"
         aria-label={place ? `Location: ${place.label}. Change location` : "Select location"}
       >
         <MapPin className="h-4 w-4 shrink-0 text-primary" />

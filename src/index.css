@@ -204,3 +204,29 @@ All colors MUST be HSL.
   .xmas .site-header::after,
   .xmas .home-hero::after { animation: none  !important; }
 }
+
+/* Top nav hover: one elastic scale, with no fill or colour change. */
+.site-header .nav-elastic {
+  transform-origin: center;
+  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.site-header .nav-elastic:hover {
+  transform: scale(1.08);
+}
+.site-header .nav-elastic.nav-elastic-strong:hover {
+  transform: scale(1.16);
+}
+.site-header a.nav-elastic:hover,
+.site-header button.nav-elastic:hover {
+  color: inherit;
+  background-color: transparent;
+}
+.site-header a.nav-elastic.nav-elastic-cta:hover {
+  color: hsl(var(--primary-foreground));
+  background-color: hsl(var(--primary));
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-header .nav-elastic,
+  .site-header .nav-elastic:hover,
+  .site-header .nav-elastic.nav-elastic-strong:hover { transition: none; transform: none; }
+}

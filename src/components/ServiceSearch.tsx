@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HeaderSearchIcon } from "@/components/HeaderNavIcons";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { serviceDetails } from "@/pages/ServiceDetail";
 import { DEFAULT_CITY } from "@/pages/ServiceRoute";
@@ -33,8 +33,8 @@ export default function ServiceSearch() {
   };
 
   return <>
-      <Button variant="ghost" size="sm" aria-label="Search services" onClick={() => setOpen(true)}>
-        <Search className="h-5 w-5" />
+      <Button variant="ghost" size="sm" className="nav-elastic nav-elastic-strong px-0 [&_svg]:size-6" aria-label="Search services" onClick={() => setOpen(true)}>
+        <HeaderSearchIcon className="h-6 w-6" />
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen}>
         <CommandInput value={query} onValueChange={setQuery} placeholder="Search services, e.g. AC gas refill, RO install..." />

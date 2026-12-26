@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, ShoppingCart, User } from "lucide-react";
+import { Menu, X, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import logo from "@/assets/Logo.webp";
 import ServiceSearch from "@/components/ServiceSearch";
 import LocationPicker from "@/components/LocationPicker";
 import { AppDownloadLink } from "@/components/AppStoreDownload";
+import { HeaderUserIcon } from "@/components/HeaderNavIcons";
 interface HeaderProps {
   cartItemsCount?: number;
 }
@@ -54,7 +55,7 @@ export default function Header({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:flex-nowrap">
           {/* Logo and location */}
           <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:gap-3">
-            <Link to="/" className="order-1 flex shrink-0 items-center gap-2 lg:order-none">
+            <Link to="/" className="nav-elastic order-1 flex shrink-0 items-center gap-2 lg:order-none">
               <img src={logo} alt="The Chill Mechanic" className="h-10 w-10" />
               <span className="flex flex-col leading-none">
                 <span className="text-sm font-bold tracking-wide text-[#1277BD] sm:text-base">CHILL</span>
@@ -68,11 +69,11 @@ export default function Header({
 
           {/* Desktop Navigation */}
           <nav className="hidden lg:flex shrink-0 items-center space-x-6">
-            <Link to="/" className="hover:text-primary transition-colors">HOME</Link>
+            <Link to="/" className="nav-elastic nav-elastic-strong inline-flex text-base font-normal">HOME</Link>
             
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="hover:text-primary font-semibold text-base">SERVICES</Button>
+                <Button variant="ghost" className="nav-elastic nav-elastic-strong h-auto px-0 py-0 text-base font-normal">SERVICES</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 {services.map(service => <DropdownMenuItem key={service.path} asChild>
@@ -81,13 +82,14 @@ export default function Header({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Link to="/about" className="hover:text-primary transition-colors">ABOUT US</Link>
+            <Link to="/about" className="nav-elastic nav-elastic-strong inline-flex text-base font-normal">ABOUT US</Link>
           </nav>
 
           {/* Cart, Profile and CTA */}
-          <div className="order-2 ml-auto flex shrink-0 items-center justify-end space-x-4 lg:order-none lg:ml-0 lg:flex-1">
-            <Link to="/cart" className="relative">
-              <ShoppingCart className="h-6 w-6 hover:text-primary transition-colors" />
+          <div className="order-2 ml-auto flex shrink-0 items-center justify-end gap-4 lg:order-none lg:ml-0 lg:flex-1">
+            <div className="flex items-center gap-6">
+            <Link to="/cart" className="nav-elastic nav-elastic-strong relative inline-flex">
+              <ShoppingCart className="h-6 w-6" />
               {cartItemsCount > 0 && <Badge variant="secondary" className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs">
                   {cartItemsCount}
                 </Badge>}
@@ -98,8 +100,8 @@ export default function Header({
             {/* Profile Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="hidden lg:inline-flex">
-                  <User className="h-5 w-5" />
+                <Button variant="ghost" size="sm" className="nav-elastic nav-elastic-strong hidden px-0 lg:inline-flex [&_svg]:size-6">
+                  <HeaderUserIcon className="h-6 w-6" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -127,13 +129,14 @@ export default function Header({
                   </>}
               </DropdownMenuContent>
             </DropdownMenu>
+            </div>
             
-            <Button variant="default" className="hidden lg:inline-flex" asChild>
+            <Button variant="default" className="nav-elastic nav-elastic-cta hidden lg:inline-flex" asChild>
               <AppDownloadLink />
             </Button>
 
             {/* Mobile menu button */}
-            <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
+            <Button variant="ghost" size="sm" className="nav-elastic lg:hidden" onClick={() => setIsMenuOpen(!isMenuOpen)}>
               {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </Button>
           </div>
