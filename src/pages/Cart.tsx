@@ -11,14 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin, LocateFixed } from "lucide-react";
 import LocationFindingLoader from "@/components/LocationFindingLoader";
+import SlotPickerDialog, { getBookingTimeLabel, isBookingTimeUnavailable } from "@/components/SlotPickerDialog";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
-import { cn } from "@/lib/utils";
 import { getCurrentAddress } from "@/hooks/useCustomerLocation";
 
 // Helper to get API base URL
@@ -129,6 +127,7 @@ export default function Cart() {
   const usingProfile = useProfileAddress && hasProfileAddress;
 
   const [showSchedulingModal, setShowSchedulingModal] = useState(false);
+  const [showSlotPicker, setShowSlotPicker] = useState(false);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
 
   // Fetch profile address when authenticated
@@ -190,7 +189,7 @@ export default function Cart() {
 
 
   const handleScheduleBooking = () => {
-    if (!bookingDetails.date || !bookingDetails.time) {
+    if (!bookingDetails.date || !bookingDetails.time || isBookingTimeUnavailable(bookingDetails.time)) {
       return; // Basic validation
     }
     
@@ -369,53 +368,16 @@ export default function Cart() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Preferred Date</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "w-full justify-start text-left font-normal",
-                      !bookingDetails.date && "text-muted-foreground"
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {bookingDetails.date ? format(bookingDetails.date, "PPP") : "Pick a date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={bookingDetails.date}
-                    onSelect={(date) => setBookingDetails({...bookingDetails, date})}
-                    disabled={(date) => date < new Date()}
-                    initialFocus
-                    className={cn("p-3 pointer-events-auto")}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-            
-            <div className="space-y-2">
-              <Label>Preferred Time</Label>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                value={bookingDetails.time}
-                onChange={(e) => setBookingDetails({...bookingDetails, time: e.target.value})}
+              <Label>Slots</Label>
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => setShowSlotPicker(true)}
               >
-                <option value="">Select Time</option>
-                <option value="10:00">10:00 AM</option>
-                <option value="11:00">11:00 AM</option>
-                <option value="12:00">12:00 PM</option>
-                <option value="13:00">1:00 PM</option>
-                <option value="14:00">2:00 PM</option>
-                <option value="15:00">3:00 PM</option>
-                <option value="16:00">4:00 PM</option>
-                <option value="17:00">5:00 PM</option>
-                <option value="18:00">6:00 PM</option>
-                <option value="19:00">7:00 PM</option>
-                <option value="20:00">8:00 PM</option>
-              </select>
+                {bookingDetails.date && bookingDetails.time
+                  ? `${format(bookingDetails.date, "EEE, d MMM")} · ${getBookingTimeLabel(bookingDetails.time)}`
+                  : "Select Slot"}
+              </Button>
             </div>
 
             {/* Service Address Section */}
@@ -535,6 +497,7 @@ export default function Cart() {
                 disabled={
                   !bookingDetails.date || 
                   !bookingDetails.time || 
+                  isBookingTimeUnavailable(bookingDetails.time) ||
                   (!usingProfile && (!serviceAddress.streetArea || !serviceAddress.pincode))
                 }
               >
@@ -550,6 +513,14 @@ export default function Cart() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <SlotPickerDialog
+        open={showSlotPicker}
+        onOpenChange={setShowSlotPicker}
+        selectedDate={bookingDetails.date}
+        selectedTime={bookingDetails.time}
+        onConfirm={(date, time) => setBookingDetails({ ...bookingDetails, date, time })}
+      />
 
       {/* Auth Prompt Modal */}
       <Dialog open={showAuthPrompt} onOpenChange={setShowAuthPrompt}>
