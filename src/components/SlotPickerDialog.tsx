@@ -26,13 +26,14 @@ export function isBookingTimeUnavailable(value: string) {
   return value === "10:00";
 }
 
-// Same rule as the previous calendar: a date is unavailable once it is before now.
-export function isBookingDateUnavailable(date: Date) {
-  return date < new Date();
-}
-
 function startOfLocalDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+// A date stays bookable for the whole local calendar day. It becomes unavailable
+// only after the next day starts at midnight.
+export function isBookingDateUnavailable(date: Date) {
+  return startOfLocalDay(date) < startOfLocalDay(new Date());
 }
 
 export function getAvailableBookingDates(daysAhead = 60) {
