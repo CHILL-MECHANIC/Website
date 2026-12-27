@@ -26,6 +26,12 @@ export default function LaunchSplash() {
   const [visible] = useState(shouldShowSplash);
   const [stage, setStage] = useState<Stage>(visible ? "logo" : "done");
 
+  // Prerendered HTML can ship with body overflow hidden from the homepage splash.
+  // Admin and other non-home routes never show the splash, so clear that lock on load.
+  useEffect(() => {
+    if (!visible) document.body.style.overflow = "";
+  }, [visible]);
+
   useEffect(() => {
     if (!visible) return;
 

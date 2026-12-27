@@ -124,6 +124,15 @@ async function run() {
       await page.waitForSelector('h1', { timeout: 15000 }).catch(() => {});
       await new Promise((r) => setTimeout(r, 400));
 
+      // Homepage splash locks body scroll while it is visible. Capture only after
+      // it finishes so the saved HTML does not ship with overflow: hidden.
+      if (route === '/') {
+        await page.waitForFunction(
+          () => !document.querySelector('[role="status"][aria-live="polite"].bg-black'),
+          { timeout: 12000 },
+        ).catch(() => {});
+      }
+
       // Drop static <head> tags from index.html that react-helmet-async has
       // re-emitted (marked data-rh) for this page, so crawlers see exactly one
       // description / og:* / canonical. Static defaults with no Helmet override stay.
@@ -141,6 +150,13 @@ async function run() {
           if (els.length > 1 && els.some((e) => e.hasAttribute('data-rh'))) {
             els.filter((e) => !e.hasAttribute('data-rh')).forEach((e) => e.remove());
           }
+        }
+
+        // Safety net: never persist the splash scroll lock or overlay in static HTML.
+        document.body.style.removeProperty('overflow');
+        if (!document.body.getAttribute('style')) document.body.removeAttribute('style');
+        for (const el of document.querySelectorAll('[role="status"][aria-live="polite"].bg-black')) {
+          el.remove();
         }
       });
 
