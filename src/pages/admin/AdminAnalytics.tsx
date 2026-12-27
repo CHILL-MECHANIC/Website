@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Loader2 } from "lucide-react";
 
 const COLORS = {
   revenue: "hsl(var(--primary))",
@@ -107,6 +108,25 @@ function RevenueTooltip({ active, payload, label }: { active?: boolean; payload?
   );
 }
 
+function AnalyticsLoader() {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/75 backdrop-blur-[2px]" role="status" aria-live="polite" aria-label="Loading analytics">
+      <div className="flex flex-col items-center gap-4">
+        <div className="relative h-16 w-16">
+          <div className="absolute inset-0 rounded-full border-[3px] border-slate-200" />
+          <div className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-[#1277BD] border-r-[#1277BD]" />
+          <div className="absolute inset-2 animate-spin rounded-full border-[3px] border-transparent border-b-[#FBB044] [animation-direction:reverse] [animation-duration:1.1s]" />
+          <Loader2 className="absolute inset-0 m-auto h-5 w-5 animate-spin text-[#1277BD]" />
+        </div>
+        <div className="text-center">
+          <p className="text-sm font-medium text-slate-800">Loading analytics</p>
+          <p className="mt-1 text-xs text-slate-500">Fetching the latest figures</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Kpi({ label, value, hint, change }: { label: string; value: string; hint: string; change?: number | null }) {
   const tone = change == null ? "text-muted-foreground" : change >= 0 ? "text-green-700" : "text-red-700";
   return (
@@ -161,6 +181,7 @@ export default function AdminAnalytics() {
 
   const ready = isAdmin && (preset !== "custom" || (!!customFrom && !!customTo));
   const [data, setData] = useState<AnalyticsResponse | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
   const [loadError, setLoadError] = useState("");
   const [loadingData, setLoadingData] = useState(false);
   const [ticketRows, setTicketRows] = useState<{ id: string; date: string; status: string; amount: number; services: string[] }[]>([]);
@@ -172,8 +193,8 @@ export default function AdminAnalytics() {
     setLoadingData(true);
     setLoadError("");
     fetchAnalytics(params)
-      .then((result) => { if (!cancelled) setData(result as AnalyticsResponse); })
-      .catch((error: Error) => { if (!cancelled) { setData(null); setLoadError(error.message); } })
+      .then((result) => { if (!cancelled) { setData(result as AnalyticsResponse); setLoadedKey(params.toString()); } })
+      .catch((error: Error) => { if (!cancelled) { setData(null); setLoadedKey(""); setLoadError(error.message); } })
       .finally(() => { if (!cancelled) setLoadingData(false); });
     return () => { cancelled = true; };
   }, [ready, params]);
@@ -217,11 +238,14 @@ export default function AdminAnalytics() {
     else { setSortKey(key); setSortDir(key === "name" ? "asc" : "desc"); }
   };
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+  const showLoader = loading || (ready && !loadError && (loadingData || loadedKey !== params.toString()));
+
+  if (loading) return <AnalyticsLoader />;
   if (!isAdmin) return null;
 
   return (
     <div className="min-h-screen flex bg-background">
+      {showLoader && <AnalyticsLoader />}
       <AdminSidebar />
       <main className="min-w-0 flex-1 overflow-auto pb-20 lg:pb-0">
         <div className="p-4 sm:p-6 lg:p-8 space-y-6">
@@ -271,10 +295,8 @@ export default function AdminAnalytics() {
           </Card>
 
           {loadError && <Card><CardContent className="pt-6 text-sm text-red-700">{loadError}</CardContent></Card>}
-          {loadingData && !data && <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">{[0, 1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-28" />)}</div>}
-          {loadingData && data && <p className="text-sm text-muted-foreground">Updating analytics…</p>}
 
-          {data && <>
+          {data && loadedKey === params.toString() && <>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               <Kpi label="Total revenue" value={inr(data.kpis.revenue)} hint={`Collected ${inr(data.kpis.collectedRevenue)} · Outstanding ${inr(data.kpis.outstanding)}`} change={data.kpis.revenueChange} />
               <Kpi label="Total bookings" value={num(data.kpis.bookings)} hint="Created in the selected period" change={data.kpis.bookingsChange} />

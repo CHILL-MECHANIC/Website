@@ -270,6 +270,7 @@ export default function AdminBookings() {
       const build = () => {
         let query = db.from('bookings').select('*', { count: 'exact' });
         if (statusFilter === 'active') query = query.in('status', ACTIVE_BOOKING_STATUSES);
+        else if (statusFilter === 'in_progress') query = query.in('status', ['accepted', 'in_progress']);
         else if (statusFilter !== 'all') query = query.eq('status', statusFilter);
         if (sourceFilter === 'admin') query = query.eq('created_by_admin', true);
         else if (sourceFilter === 'customer') query = query.not('created_by_admin', 'is', true);
@@ -1082,12 +1083,16 @@ Happy Appliances, Happier Homes`,
           
           <div className="flex flex-wrap gap-2">
             <Button
-              variant={statusFilter === 'active' ? 'default' : 'outline'}
+              variant="outline"
               onClick={() => setStatusFilter('active')}
-              className={statusFilter === 'active' ? 'ring-2 ring-primary ring-offset-2' : ''}
+              className={statusFilter === 'active'
+                ? 'border-slate-800 bg-slate-800 text-white hover:bg-slate-700 hover:text-white'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'}
             >
               Active Bookings
-              <Badge variant="secondary" className="ml-2 tabular-nums">{stats.active}</Badge>
+              <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${statusFilter === 'active' ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                {stats.active}
+              </span>
             </Button>
             <Button onClick={() => setCreateModalOpen(true)} className="bg-green-600 hover:bg-green-700">
               <Plus className="w-4 h-4 mr-2" />
@@ -1122,7 +1127,7 @@ Happy Appliances, Happier Homes`,
           </Card>
           <Card className={`cursor-pointer hover:shadow-md transition-shadow ${statusFilter === 'in_progress' ? 'ring-2 ring-purple-400' : ''}`} onClick={() => setStatusFilter('in_progress')}>
             <CardContent className="p-4">
-              <p className="text-sm text-purple-600">In Progress</p>
+              <p className="text-sm text-purple-600">Accepted/In progress</p>
               <p className="text-2xl font-bold text-purple-600">{stats.inProgress}</p>
             </CardContent>
           </Card>
@@ -1153,7 +1158,7 @@ Happy Appliances, Happier Homes`,
           </div>
           
           <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-52">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -1162,7 +1167,7 @@ Happy Appliances, Happier Homes`,
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="assigned">Assigned</SelectItem>
               <SelectItem value="accepted">Accepted</SelectItem>
-              <SelectItem value="in_progress">In Progress</SelectItem>
+              <SelectItem value="in_progress">Accepted/In progress</SelectItem>
               <SelectItem value="completed">Completed</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
             </SelectContent>

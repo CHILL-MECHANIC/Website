@@ -35,7 +35,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .order('created_at', { ascending: false })
       .range(offset, offset + limitNum - 1);
 
-    if (status && status !== 'all') {
+    if (status === 'in_progress') {
+      query = query.in('status', ['accepted', 'in_progress']);
+    } else if (status && status !== 'all') {
       query = query.eq('status', status);
     }
 
