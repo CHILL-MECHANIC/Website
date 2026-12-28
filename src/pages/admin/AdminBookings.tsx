@@ -989,14 +989,55 @@ Happy Appliances, Happier Homes`,
   const [collect, setCollect] = useState<{ booking: BookingWithDetails; via: CollectMethod; due: number } | null>(null);
   const [collectBusy, setCollectBusy] = useState<string | null>(null); // booking id
   const [closeBookingTarget, setCloseBookingTarget] = useState<BookingWithDetails | null>(null);
+  const [closePaymentBooking, setClosePaymentBooking] = useState<BookingWithDetails | null>(null);
+  const [closePaymentStatus, setClosePaymentStatus] = useState('pending');
+  const [closePaymentVia, setClosePaymentVia] = useState('');
+  const [closePaymentBusy, setClosePaymentBusy] = useState(false);
 
   const bookingStatusLabel = (status: string) => status.replace('_', ' ').replace(/^\w/, c => c.toUpperCase());
 
-  const confirmCloseBooking = async () => {
+  const confirmCloseBooking = () => {
     if (!closeBookingTarget) return;
     const booking = closeBookingTarget;
     setCloseBookingTarget(null);
-    await closeBooking(booking);
+    setClosePaymentBooking(booking);
+    setClosePaymentStatus(booking.payment_status || 'pending');
+    setClosePaymentVia(booking.collected_via === 'cash' || booking.collected_via === 'upi' ? booking.collected_via : '');
+  };
+
+  const discardClosePayment = () => {
+    if (closePaymentBusy) return;
+    setClosePaymentBooking(null);
+    setClosePaymentStatus('pending');
+    setClosePaymentVia('');
+  };
+
+  const updatePaymentAndCloseBooking = async () => {
+    if (!closePaymentBooking) return;
+    if (closePaymentStatus !== 'paid' || (closePaymentVia !== 'cash' && closePaymentVia !== 'upi')) {
+      toast({ title: 'Booking can be marked as completed only after payment details are updated.', variant: 'destructive' });
+      return;
+    }
+    const booking = closePaymentBooking;
+    const via = closePaymentVia as CollectMethod;
+    setClosePaymentBusy(true);
+    try {
+      const { bill } = await adminApi<{ bill: { balanceDue: number } }>('bill', { query: { bookingId: booking.id } });
+      const collectedAmount = bill.balanceDue > 0
+        ? bill.balanceDue
+        : ((booking as BookingWithDetails & { collected_amount?: number | null }).collected_amount ?? booking.final_amount);
+      const { data, error } = await (supabase as unknown as SupabaseClient).from('bookings')
+        .update({ payment_status: 'paid', collected_via: via, collected_amount: collectedAmount, updated_at: new Date().toISOString() })
+        .eq('id', booking.id).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('The booking was not updated.');
+      setClosePaymentBooking(null);
+      await closeBooking({ ...booking, payment_status: 'paid', collected_via: via });
+    } catch (error) {
+      toast({ title: 'Payment not recorded', description: (error as { message?: string }).message, variant: 'destructive' });
+    } finally {
+      setClosePaymentBusy(false);
+    }
   };
 
   const collectFailed = (error: unknown) =>
@@ -1266,6 +1307,58 @@ Happy Appliances, Happier Homes`,
             </AlertDialogContent>
           )}
         </AlertDialog>
+
+        <Dialog open={!!closePaymentBooking} onOpenChange={open => !open && discardClosePayment()}>
+          {closePaymentBooking && (
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Update payment to close booking</DialogTitle>
+                <DialogDescription>
+                  Select payment status. Cash or UPI is required when payment is Paid.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Payment Status</Label>
+                  <Select value={closePaymentStatus} onValueChange={value => {
+                    setClosePaymentStatus(value);
+                    if (value !== 'paid') setClosePaymentVia('');
+                  }}>
+                    <SelectTrigger aria-label="Payment Status"><SelectValue placeholder="Select payment status" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="paid">Paid</SelectItem>
+                      <SelectItem value="pay_later">Pay Later</SelectItem>
+                      {closePaymentStatus !== 'pending' && closePaymentStatus !== 'paid' && closePaymentStatus !== 'pay_later' && (
+                        <SelectItem value={closePaymentStatus}>{closePaymentStatus}</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {closePaymentStatus === 'paid' && (
+                  <div className="space-y-2">
+                    <Label>Cash/UPI</Label>
+                    <Select value={closePaymentVia || undefined} onValueChange={setClosePaymentVia}>
+                      <SelectTrigger aria-label="Cash or UPI"><SelectValue placeholder="Select Cash or UPI" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="cash">Cash</SelectItem>
+                        <SelectItem value="upi">UPI</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                  <Button type="button" variant="outline" className="sm:flex-1" disabled={closePaymentBusy} onClick={discardClosePayment}>
+                    Discard
+                  </Button>
+                  <Button type="button" className="sm:flex-[1.4]" disabled={closePaymentBusy} onClick={updatePaymentAndCloseBooking}>
+                    {closePaymentBusy ? 'Updating...' : 'Update Payment and Close Booking'}
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          )}
+        </Dialog>
 
         {/* Bookings Table */}
         {loading ? (
