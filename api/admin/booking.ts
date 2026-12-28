@@ -41,6 +41,7 @@ const updateSchema = z.object({
   // Sent only when the admin changed them. An empty alternate number clears it.
   customer_name: z.string().trim().min(1).max(100).optional(),
   alternate_phone: z.string().trim().max(20).optional(),
+  collected_via: z.enum(['cash', 'upi']).optional(),
 });
 
 const verifyAdminToken = (authHeader: string | undefined): { userId: string | null; error: string } => {
@@ -166,6 +167,17 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     });
   }
 
+  const collectedVia = input.collected_via || before.collected_via || null;
+  if (input.payment_status === 'paid' && before.payment_status !== 'paid' && collectedVia !== 'cash' && collectedVia !== 'upi') {
+    return res.status(400).json({ success: false, message: 'Select Cash or UPI before marking this booking Paid.' });
+  }
+  if (input.status === 'completed' && before.status !== 'completed') {
+    const methodSaved = collectedVia === 'cash' || collectedVia === 'upi' || before.payment_status === 'paid';
+    if (input.payment_status !== 'paid' || !methodSaved) {
+      return res.status(400).json({ success: false, message: 'Please update payment status before Service Completion.' });
+    }
+  }
+
   // 5. Replace items safely: insert the new set, update the booking, then delete the old rows.
   // supabase-js has no transaction, so each step undoes the earlier ones if it fails.
   const now = new Date().toISOString();
@@ -200,6 +212,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
     booking_time: input.booking_time,
     status: input.status,
     payment_status: input.payment_status,
+    ...(input.collected_via ? { collected_via: input.collected_via, collected_amount: before.collected_amount ?? final } : {}),
     technician_id: input.technician_id,
     address: input.address,
     city: input.city || null,
@@ -736,6 +749,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const validStatuses = ['pending', 'assigned', 'accepted', 'in_progress', 'completed', 'cancelled'];
       if (!validStatuses.includes(status)) {
         return res.status(400).json({ success: false, message: 'Invalid status' });
+      }
+
+      if (status === 'completed') {
+        const { data: current } = await supabase.from('bookings').select('status, payment_status, collected_via').eq('id', bookingId).maybeSingle();
+        const methodSaved = current?.collected_via === 'cash' || current?.collected_via === 'upi' || current?.payment_status === 'paid';
+        if (!current || current.payment_status !== 'paid' || !methodSaved) {
+          return res.status(400).json({ success: false, message: 'Please update payment status before Service Completion.' });
+        }
       }
 
       const updateData: any = { 

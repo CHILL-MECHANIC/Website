@@ -4,7 +4,7 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeft, ChevronsUpDown, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Banknote, ChevronsUpDown, Loader2, Plus, Save, Smartphone, Trash2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useToast } from '@/hooks/use-toast';
@@ -21,6 +21,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 // Full-page booking editor: services and parts (both are booking_items lines), visit details, and
 // the bill that goes to the customer's app. Reads use the same untyped client as the other admin pages; every write goes
@@ -157,6 +161,9 @@ export default function AdminBookingEdit() {
   const [partsError, setPartsError] = useState('');
   const [meta, setMeta] = useState({ tax: 0, bundle: 0, coupon: 0, paid: false, adminCreated: false, cancelled: false });
   const [initial, setInitial] = useState<FormValues | null>(null);
+  const [collectedVia, setCollectedVia] = useState<'cash' | 'upi' | null>(null);
+  const [savedCollectedVia, setSavedCollectedVia] = useState<'cash' | 'upi' | null>(null);
+  const [collectOpen, setCollectOpen] = useState(false);
   const [serverNote, setServerNote] = useState('');
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema) });
@@ -205,6 +212,9 @@ export default function AdminBookingEdit() {
     setInitial(values);
     setCustomer({ name: profile?.full_name || '', phone: profile?.phone || '' });
     setMeta({ tax: Number(b.service_tax || 0), bundle: Number(b.bundle_discount || 0), coupon: Number(b.coupon_discount || 0), paid: b.payment_status === 'paid', adminCreated: !!b.created_by_admin, cancelled: b.status === 'cancelled' });
+    const via = b.collected_via === 'cash' || b.collected_via === 'upi' ? b.collected_via : null;
+    setCollectedVia(via);
+    setSavedCollectedVia(via);
     setLoaded(true);
   }, [bookingId, recreateRequested, reset]);
 
@@ -246,7 +256,7 @@ export default function AdminBookingEdit() {
   const moneyKey = (x: FormValues | null) => x && JSON.stringify([x.payment_status, normalizeCoupon(x.coupon_code), x.items.map(i => [i.id, i.price, i.quantity])]);
   const needsPaidConfirm = meta.paid && !!initial && moneyKey(v as FormValues) !== moneyKey(initial);
   const scheduleChanged = !!initial && (v.booking_date !== initial.booking_date || v.booking_time !== initial.booking_time || v.technician_id !== initial.technician_id);
-  const dirty = useMemo(() => !!initial && JSON.stringify({ ...v, confirmPaidChange: false }) !== JSON.stringify({ ...initial, confirmPaidChange: false }), [v, initial]);
+  const dirty = useMemo(() => !!initial && (JSON.stringify({ ...v, confirmPaidChange: false }) !== JSON.stringify({ ...initial, confirmPaidChange: false }) || collectedVia !== savedCollectedVia), [v, initial, collectedVia, savedCollectedVia]);
   const recreating = loaded && meta.cancelled && recreateRequested;
 
   /** Saves the form. Returns true when the server accepted it. */
@@ -268,6 +278,17 @@ export default function AdminBookingEdit() {
       return false;
     }
     if (values.status === 'cancelled' && !window.confirm('Cancel this booking? A cancelled booking cannot be edited again.')) return false;
+    if (values.payment_status === 'paid' && initial?.payment_status !== 'paid' && collectedVia !== 'cash' && collectedVia !== 'upi') {
+      toast({ title: 'Select Cash or UPI', description: 'Choose how the payment was collected before marking this booking Paid.', variant: 'destructive' });
+      return false;
+    }
+    if (values.status === 'completed' && initial?.status !== 'completed') {
+      const methodSaved = collectedVia === 'cash' || collectedVia === 'upi' || initial?.payment_status === 'paid';
+      if (values.payment_status !== 'paid' || !methodSaved) {
+        toast({ title: 'Please update payment status before Service Completion.', variant: 'destructive' });
+        return false;
+      }
+    }
     setSaving(true);
     setServerNote('');
     try {
@@ -278,6 +299,7 @@ export default function AdminBookingEdit() {
           booking_time: values.booking_time,
           status: values.status,
           payment_status: values.payment_status,
+          ...(collectedVia && collectedVia !== savedCollectedVia ? { collected_via: collectedVia } : {}),
           technician_id: values.technician_id === NO_TECHNICIAN ? null : values.technician_id,
           address: values.address,
           city: values.city || null,
@@ -481,7 +503,13 @@ export default function AdminBookingEdit() {
                       </div>
                       <div>
                         <Label className="mb-2 block">Payment</Label>
-                        <Select value={v.payment_status} onValueChange={s => setValue('payment_status', s as FormValues['payment_status'], { shouldDirty: true })}>
+                        <Select value={v.payment_status} onValueChange={s => {
+                          if (s === 'paid' && v.payment_status !== 'paid') {
+                            setCollectOpen(true);
+                            return;
+                          }
+                          setValue('payment_status', s as FormValues['payment_status'], { shouldDirty: true });
+                        }}>
                           <SelectTrigger aria-label="Payment status"><SelectValue /></SelectTrigger>
                           <SelectContent>{PAYMENT_STATUSES.map(s => <SelectItem key={s} value={s}>{pretty(s)}</SelectItem>)}</SelectContent>
                         </Select>
@@ -572,7 +600,10 @@ export default function AdminBookingEdit() {
                       navigate('/admin/bookings');
                       return;
                     }
-                    if (initial) reset(initial);
+                    if (initial) {
+                      reset(initial);
+                      setCollectedVia(savedCollectedVia);
+                    }
                   }}>Discard</Button>
                   <Button type="submit" className="flex-1" disabled={saving || locked || (!dirty && !recreating)}>
                     {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</> : <><Save className="mr-2 h-4 w-4" />{recreating ? 'Save' : dirty ? 'Save changes' : 'Saved'}</>}
@@ -583,6 +614,34 @@ export default function AdminBookingEdit() {
           )}
         </div>
       </main>
+
+      <AlertDialog open={collectOpen} onOpenChange={setCollectOpen}>
+        <AlertDialogContent className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>How was this paid?</AlertDialogTitle>
+            <AlertDialogDescription>Select Cash or UPI to mark this booking Paid.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={() => {
+              setCollectedVia('cash');
+              setValue('payment_status', 'paid', { shouldDirty: true });
+              setCollectOpen(false);
+            }}>
+              <Banknote className="mr-2 h-4 w-4" /> Cash
+            </Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => {
+              setCollectedVia('upi');
+              setValue('payment_status', 'paid', { shouldDirty: true });
+              setCollectOpen(false);
+            }}>
+              <Smartphone className="mr-2 h-4 w-4" /> UPI
+            </Button>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

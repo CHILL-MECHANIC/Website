@@ -764,6 +764,15 @@ Happy Appliances, Happier Homes`,
     }
   };
 
+  // Newly marked Paid always stores Cash or UPI. Already-paid bookings, including online payments, can complete.
+  const paymentReadyToComplete = (booking: BookingWithDetails) => booking.payment_status === 'paid';
+
+  const blockIncompletePayment = (booking: BookingWithDetails) => {
+    if (paymentReadyToComplete(booking)) return false;
+    toast({ title: 'Please update payment status before Service Completion.', variant: 'destructive' });
+    return true;
+  };
+
   // Close booking: mark as completed and send SMS to customer
   const closeBooking = async (booking: BookingWithDetails) => {
     try {
@@ -805,6 +814,10 @@ Thank you for choosing Chill Mechanic.`,
 
   // Update booking status directly
   const updateBookingStatus = async (bookingId: string, newStatus: string) => {
+    if (newStatus === 'completed') {
+      const booking = bookings.find(b => b.id === bookingId);
+      if (booking && blockIncompletePayment(booking)) return;
+    }
     if (newStatus === 'cancelled') {
       const name = bookings.find(b => b.id === bookingId)?.customer?.full_name || 'this customer';
       if (!window.confirm(`Cancel the booking for ${name}? They will be told by SMS.`)) return;
