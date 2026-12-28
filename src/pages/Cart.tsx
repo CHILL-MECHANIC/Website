@@ -129,6 +129,7 @@ export default function Cart() {
   const [showSchedulingModal, setShowSchedulingModal] = useState(false);
   const [showSlotPicker, setShowSlotPicker] = useState(false);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
+  const [showClearCartConfirm, setShowClearCartConfirm] = useState(false);
 
   // Fetch profile address when authenticated
   useEffect(() => {
@@ -228,7 +229,7 @@ export default function Cart() {
             <h1 className="text-3xl font-bold">Your Cart</h1>
             <Button 
               variant="outline" 
-              onClick={clearCart}
+              onClick={() => setShowClearCartConfirm(true)}
               className="text-destructive hover:text-destructive"
             >
               Clear Cart
@@ -554,6 +555,38 @@ export default function Cart() {
                 onClick={() => setShowAuthPrompt(false)}
               >
                 Cancel
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showClearCartConfirm} onOpenChange={setShowClearCartConfirm}>
+        <DialogContent className="max-w-sm rounded-2xl border-border/70 p-6 shadow-xl sm:rounded-2xl">
+          <div className="flex flex-col items-center text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
+              <Trash2 className="h-6 w-6 text-destructive" />
+            </div>
+            <DialogHeader className="space-y-2 text-center sm:text-center">
+              <DialogTitle className="text-xl">Clear your cart?</DialogTitle>
+              <DialogDescription className="text-sm leading-6 text-muted-foreground">
+                This will remove {getCartItemsCount() === 1 ? 'the service' : `all ${getCartItemsCount()} services`} from your cart{couponCode ? ' and the applied coupon' : ''}. You will need to add {getCartItemsCount() === 1 ? 'it' : 'them'} again before you can book.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-6 grid w-full grid-cols-2 gap-3">
+              <Button type="button" variant="outline" className="h-11" onClick={() => setShowClearCartConfirm(false)}>
+                Keep cart
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                className="h-11"
+                onClick={() => {
+                  clearCart();
+                  setShowClearCartConfirm(false);
+                }}
+              >
+                Clear cart
               </Button>
             </div>
           </div>

@@ -988,6 +988,16 @@ Happy Appliances, Happier Homes`,
   // After closing: how the money was collected. The amount is whatever the server says is still due.
   const [collect, setCollect] = useState<{ booking: BookingWithDetails; via: CollectMethod; due: number } | null>(null);
   const [collectBusy, setCollectBusy] = useState<string | null>(null); // booking id
+  const [closeBookingTarget, setCloseBookingTarget] = useState<BookingWithDetails | null>(null);
+
+  const bookingStatusLabel = (status: string) => status.replace('_', ' ').replace(/^\w/, c => c.toUpperCase());
+
+  const confirmCloseBooking = async () => {
+    if (!closeBookingTarget) return;
+    const booking = closeBookingTarget;
+    setCloseBookingTarget(null);
+    await closeBooking(booking);
+  };
 
   const collectFailed = (error: unknown) =>
     toast({ title: 'Payment not recorded', description: (error as { message?: string }).message, variant: 'destructive' });
@@ -1240,6 +1250,23 @@ Happy Appliances, Happier Homes`,
           )}
         </AlertDialog>
 
+        <AlertDialog open={!!closeBookingTarget} onOpenChange={open => !open && setCloseBookingTarget(null)}>
+          {closeBookingTarget && (
+            <AlertDialogContent className="max-w-sm">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Close booking?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This booking is already in {bookingStatusLabel(closeBookingTarget.status)}. This action will Close the booking. Are you sure you want to Close this booking?
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Go back</AlertDialogCancel>
+                <AlertDialogAction onClick={confirmCloseBooking}>Close booking</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          )}
+        </AlertDialog>
+
         {/* Bookings Table */}
         {loading ? (
           <div className="flex justify-center py-12">
@@ -1422,7 +1449,7 @@ Happy Appliances, Happier Homes`,
                             size="sm"
                             variant="outline"
                             className="border-green-600 text-green-700 hover:bg-green-50"
-                            onClick={() => closeBooking(booking)}
+                            onClick={() => setCloseBookingTarget(booking)}
                             title="Close Booking & Notify Customer"
                           >
                             <CheckSquare className="w-4 h-4 mr-1" />
