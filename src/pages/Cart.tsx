@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin, LocateFixed } from "lucide-react";
 import LocationFindingLoader from "@/components/LocationFindingLoader";
-import SlotPickerDialog, { getBookingTimeLabel, isBookingTimeUnavailable } from "@/components/SlotPickerDialog";
+import SlotPickerDialog, { getBookingTimeLabel, isBookingSlotUnavailable } from "@/components/SlotPickerDialog";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
@@ -189,7 +189,7 @@ export default function Cart() {
 
 
   const handleScheduleBooking = () => {
-    if (!bookingDetails.date || !bookingDetails.time || isBookingTimeUnavailable(bookingDetails.time)) {
+    if (!bookingDetails.date || !bookingDetails.time || isBookingSlotUnavailable(bookingDetails.date, bookingDetails.time)) {
       return; // Basic validation
     }
     
@@ -497,7 +497,7 @@ export default function Cart() {
                 disabled={
                   !bookingDetails.date || 
                   !bookingDetails.time || 
-                  isBookingTimeUnavailable(bookingDetails.time) ||
+                  isBookingSlotUnavailable(bookingDetails.date, bookingDetails.time) ||
                   (!usingProfile && (!serviceAddress.streetArea || !serviceAddress.pincode))
                 }
               >

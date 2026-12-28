@@ -26,6 +26,18 @@ export function isBookingTimeUnavailable(value: string) {
   return value === "10:00";
 }
 
+function slotStartOnDate(date: Date, time: string) {
+  const [hours, minutes] = time.split(":").map(Number);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, minutes, 0, 0);
+}
+
+// 10:00 stays blocked. On today, any slot whose start time is already past is also blocked.
+export function isBookingSlotUnavailable(date: Date | null, time: string, now = new Date()) {
+  if (!time || isBookingTimeUnavailable(time)) return true;
+  if (!date || !isSameDay(date, now)) return false;
+  return slotStartOnDate(date, time) < now;
+}
+
 function startOfLocalDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
@@ -73,7 +85,7 @@ export default function SlotPickerDialog({
         ? selectedDate
         : availableDates[0] ?? null;
     setDraftDate(nextDate);
-    setDraftTime(isBookingTimeUnavailable(selectedTime) ? "" : selectedTime);
+    setDraftTime(nextDate && selectedTime && !isBookingSlotUnavailable(nextDate, selectedTime) ? selectedTime : "");
   }, [open, selectedDate, selectedTime, availableDates]);
 
   return (
@@ -113,7 +125,7 @@ export default function SlotPickerDialog({
             <h3 className="text-base font-semibold">Select start time of service</h3>
             <div className="grid w-full min-w-0 grid-cols-3 gap-2">
               {BOOKING_TIME_SLOTS.map((slot) => {
-                const unavailable = isBookingTimeUnavailable(slot.value);
+                const unavailable = isBookingSlotUnavailable(draftDate, slot.value);
                 const selected = !unavailable && draftTime === slot.value;
                 return (
                   <button
@@ -134,7 +146,7 @@ export default function SlotPickerDialog({
                     )}
                   >
                     <span>{slot.label}</span>
-                    {unavailable && (
+                    {isBookingTimeUnavailable(slot.value) && (
                       <span className="text-[10px] font-normal leading-tight">Already Booked</span>
                     )}
                   </button>
@@ -145,11 +157,11 @@ export default function SlotPickerDialog({
 
           <Button
             className="w-full"
-            disabled={!draftDate || !draftTime || isBookingTimeUnavailable(draftTime)}
+            disabled={!draftDate || !draftTime || isBookingSlotUnavailable(draftDate, draftTime)}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              if (!draftDate || !draftTime || isBookingTimeUnavailable(draftTime)) return;
+              if (!draftDate || !draftTime || isBookingSlotUnavailable(draftDate, draftTime)) return;
               onConfirm(draftDate, draftTime);
               // Close after the click finishes so the tap cannot fall through to Select Slot.
               window.setTimeout(() => onOpenChange(false), 0);
