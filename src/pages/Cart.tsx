@@ -382,19 +382,26 @@ export default function Cart() {
 
             {/* Service Address Section */}
             <div className="space-y-3 pt-2 border-t">
-              <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-primary" />
-                <Label className="text-base font-semibold">Service Address</Label>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                  <Label className="text-base font-semibold">Service Address</Label>
+                </div>
+                {!locating && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 shrink-0 rounded-full border-primary/25 bg-primary/5 px-3 text-xs font-medium text-primary shadow-none hover:bg-primary/10 hover:text-primary"
+                    onClick={fillCurrentLocation}
+                  >
+                    <LocateFixed className="h-3.5 w-3.5" />
+                    Use current location
+                  </Button>
+                )}
               </div>
 
-              {locating ? (
-                <LocationFindingLoader />
-              ) : (
-                <Button type="button" variant="outline" className="w-full" onClick={fillCurrentLocation}>
-                  <LocateFixed className="mr-2 h-4 w-4" />
-                  Use current location
-                </Button>
-              )}
+              {locating && <LocationFindingLoader />}
               {locationNote && <p role="status" className="text-xs text-muted-foreground">{locationNote}</p>}
               
               {/* Same as profile checkbox */}
