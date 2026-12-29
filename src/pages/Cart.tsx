@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import FrequentBundles from "@/components/FrequentBundles";
 import CouponBox from "@/components/CouponBox";
 import { useNavigate } from "react-router-dom";
@@ -6,75 +6,13 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon, MapPin, LocateFixed } from "lucide-react";
-import LocationFindingLoader from "@/components/LocationFindingLoader";
-import SlotPickerDialog, { getBookingTimeLabel, isBookingSlotUnavailable } from "@/components/SlotPickerDialog";
+import { Trash2, Minus, Plus, ShoppingBag, CalendarIcon } from "lucide-react";
+import ScheduleBookingDialog from "@/components/ScheduleBookingDialog";
 import { useCart } from "@/contexts/CartContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { format } from "date-fns";
-import { getCurrentAddress } from "@/hooks/useCustomerLocation";
-
-// Helper to get API base URL
-const getApiBaseUrl = (): string => {
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname;
-    if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
-      return '';
-    }
-  }
-  return 'http://localhost:3001';
-};
-
-interface ProfileAddress {
-  address: string;
-  city: string;
-  state: string;
-  pincode: string;
-}
-
-interface ManualAddress {
-  flatNo: string;
-  buildingName: string;
-  streetArea: string;
-  landmark: string;
-  pincode: string;
-}
-
-// A profile with no address still comes back as an object of empty strings, so
-// truthiness of `profileAddress` alone is not a usable signal anywhere.
-export const hasUsableProfileAddress = (p: ProfileAddress | null): boolean =>
-  !!(p?.address || p?.pincode);
-
-export const buildServiceAddress = (
-  usingProfile: boolean,
-  profileAddress: ProfileAddress | null,
-  manual: ManualAddress
-): string => {
-  const parts = usingProfile && profileAddress
-    ? [
-        profileAddress.address,
-        profileAddress.city,
-        profileAddress.state,
-        profileAddress.pincode ? `Pincode: ${profileAddress.pincode}` : ''
-      ]
-    : [
-        manual.flatNo ? `Flat/Apt: ${manual.flatNo}` : '',
-        manual.buildingName,
-        manual.streetArea,
-        manual.landmark ? `Landmark: ${manual.landmark}` : '',
-        manual.pincode ? `Pincode: ${manual.pincode}` : ''
-      ];
-  return parts.filter(Boolean).join(', ');
-};
 
 export default function Cart() {
   const navigate = useNavigate();
-  const { profile, isAuthenticated } = useAuth();
   const { 
     cartItems, 
     removeFromCart, 
@@ -88,84 +26,8 @@ export default function Cart() {
     getCartItemsCount
   } = useCart();
 
-  const [bookingDetails, setBookingDetails] = useState({
-    date: null as Date | null,
-    time: "",
-    instructions: ""
-  });
-  
-  // Address state
-  const [useProfileAddress, setUseProfileAddress] = useState(true);
-  const [serviceAddress, setServiceAddress] = useState({
-    flatNo: "",
-    buildingName: "",
-    streetArea: "",
-    landmark: "",
-    pincode: ""
-  });
-  const [profileAddress, setProfileAddress] = useState<ProfileAddress | null>(null);
-
-  const [locating, setLocating] = useState(false);
-  const [locationNote, setLocationNote] = useState("");
-
-  const fillCurrentLocation = async () => {
-    setLocating(true);
-    setLocationNote("");
-    try {
-      const { street, pincode } = await getCurrentAddress();
-      setUseProfileAddress(false);
-      setServiceAddress(prev => ({ ...prev, streetArea: street, pincode: pincode || prev.pincode }));
-      setLocationNote("Address filled in. Please check it and add your flat number.");
-    } catch (error) {
-      setLocationNote(error instanceof Error ? error.message : "Couldn't get your location.");
-    } finally {
-      setLocating(false);
-    }
-  };
-
-  const hasProfileAddress = hasUsableProfileAddress(profileAddress);
-  const usingProfile = useProfileAddress && hasProfileAddress;
-
   const [showSchedulingModal, setShowSchedulingModal] = useState(false);
-  const [showSlotPicker, setShowSlotPicker] = useState(false);
-  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [showClearCartConfirm, setShowClearCartConfirm] = useState(false);
-
-  // Fetch profile address when authenticated
-  useEffect(() => {
-    const fetchProfileAddress = async () => {
-      if (!isAuthenticated) return;
-      
-      const token = localStorage.getItem('auth_token');
-      if (!token) return;
-
-      try {
-        const apiBase = getApiBaseUrl();
-        const response = await fetch(`${apiBase}/api/profile`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          if (result.success && result.profile) {
-            setProfileAddress({
-              address: result.profile.addressLine1 || "",
-              city: result.profile.city || "",
-              state: result.profile.state || "",
-              pincode: result.profile.pincode || ""
-            });
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching profile address:', error);
-      }
-    };
-
-    fetchProfileAddress();
-  }, [isAuthenticated]);
 
   if (cartItems.length === 0) {
     return (
@@ -188,36 +50,6 @@ export default function Cart() {
     );
   }
 
-
-  const handleScheduleBooking = () => {
-    if (!bookingDetails.date || !bookingDetails.time || isBookingSlotUnavailable(bookingDetails.date, bookingDetails.time)) {
-      return; // Basic validation
-    }
-    
-    if (!profile) {
-      setShowSchedulingModal(false);
-      setShowAuthPrompt(true);
-      return;
-    }
-
-    // Validate address
-    if (!usingProfile) {
-      if (!serviceAddress.streetArea || !serviceAddress.pincode) {
-        return; // Need at least street and pincode
-      }
-    }
-    
-    navigate("/payment", { 
-      state: { 
-        bookingData: {
-          date: format(bookingDetails.date, 'yyyy-MM-dd'),
-          time: bookingDetails.time,
-          instructions: bookingDetails.instructions,
-          serviceAddress: buildServiceAddress(usingProfile, profileAddress, serviceAddress)
-        }
-      } 
-    });
-  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -360,206 +192,7 @@ export default function Cart() {
         </div>
       </div>
       
-      {/* Schedule Booking Modal */}
-      <Dialog open={showSchedulingModal} onOpenChange={setShowSchedulingModal}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Schedule Your Service</DialogTitle>
-            <DialogDescription>Choose your preferred date, time slot and service address</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Slots</Label>
-              <Button
-                type="button"
-                className="w-full"
-                onClick={() => setShowSlotPicker(true)}
-              >
-                {bookingDetails.date && bookingDetails.time
-                  ? `${format(bookingDetails.date, "EEE, d MMM")} · ${getBookingTimeLabel(bookingDetails.time)}`
-                  : "Select Slot"}
-              </Button>
-            </div>
-
-            {/* Service Address Section */}
-            <div className="space-y-3 pt-2 border-t">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <MapPin className="h-4 w-4 shrink-0 text-primary" />
-                  <Label className="text-base font-semibold">Service Address</Label>
-                </div>
-                {!locating && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 shrink-0 rounded-full border-primary/25 bg-primary/5 px-3 text-xs font-medium text-primary shadow-none hover:bg-primary/10 hover:text-primary"
-                    onClick={fillCurrentLocation}
-                  >
-                    <LocateFixed className="h-3.5 w-3.5" />
-                    Use current location
-                  </Button>
-                )}
-              </div>
-
-              {locating && <LocationFindingLoader />}
-              {locationNote && <p role="status" className="text-xs text-muted-foreground">{locationNote}</p>}
-              
-              {/* Same as profile checkbox */}
-              {hasProfileAddress && (
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="useProfileAddress"
-                    checked={useProfileAddress}
-                    onCheckedChange={(checked) => setUseProfileAddress(checked as boolean)}
-                  />
-                  <label
-                    htmlFor="useProfileAddress"
-                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                  >
-                    Same as my profile address
-                  </label>
-                </div>
-              )}
-
-              {usingProfile && profileAddress ? (
-                <div className="p-3 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground">
-                    {profileAddress.address && <span>{profileAddress.address}</span>}
-                    {profileAddress.city && <span>, {profileAddress.city}</span>}
-                    {profileAddress.state && <span>, {profileAddress.state}</span>}
-                    {profileAddress.pincode && <span> - {profileAddress.pincode}</span>}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="flatNo" className="text-xs">Flat/Apt No.</Label>
-                      <Input
-                        id="flatNo"
-                        placeholder="e.g. A-101"
-                        value={serviceAddress.flatNo}
-                        onChange={(e) => setServiceAddress({...serviceAddress, flatNo: e.target.value})}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="buildingName" className="text-xs">Building Name</Label>
-                      <Input
-                        id="buildingName"
-                        placeholder="e.g. Sunshine Towers"
-                        value={serviceAddress.buildingName}
-                        onChange={(e) => setServiceAddress({...serviceAddress, buildingName: e.target.value})}
-                      />
-                    </div>
-                  </div>
-                  
-                  <div className="space-y-1">
-                    <Label htmlFor="streetArea" className="text-xs">Street/Area *</Label>
-                    <Input
-                      id="streetArea"
-                      placeholder="e.g. MG Road, Koramangala"
-                      value={serviceAddress.streetArea}
-                      onChange={(e) => setServiceAddress({...serviceAddress, streetArea: e.target.value})}
-                    />
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="landmark" className="text-xs">Landmark</Label>
-                      <Input
-                        id="landmark"
-                        placeholder="e.g. Near XYZ Mall"
-                        value={serviceAddress.landmark}
-                        onChange={(e) => setServiceAddress({...serviceAddress, landmark: e.target.value})}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="pincode" className="text-xs">Pincode *</Label>
-                      <Input
-                        id="pincode"
-                        placeholder="e.g. 560001"
-                        value={serviceAddress.pincode}
-                        onChange={(e) => setServiceAddress({...serviceAddress, pincode: e.target.value})}
-                        maxLength={6}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-            
-            <div className="space-y-2">
-              <Label>Special Instructions (Optional)</Label>
-              <Textarea
-                placeholder="Any special instructions for the technician..."
-                value={bookingDetails.instructions}
-                onChange={(e) => setBookingDetails({...bookingDetails, instructions: e.target.value})}
-              />
-            </div>
-            
-            <div className="flex space-x-2 pt-4">
-              <Button 
-                className="flex-1" 
-                onClick={handleScheduleBooking}
-                disabled={
-                  !bookingDetails.date || 
-                  !bookingDetails.time || 
-                  isBookingSlotUnavailable(bookingDetails.date, bookingDetails.time) ||
-                  (!usingProfile && (!serviceAddress.streetArea || !serviceAddress.pincode))
-                }
-              >
-                Continue
-              </Button>
-              <Button 
-                variant="outline" 
-                onClick={() => setShowSchedulingModal(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <SlotPickerDialog
-        open={showSlotPicker}
-        onOpenChange={setShowSlotPicker}
-        selectedDate={bookingDetails.date}
-        selectedTime={bookingDetails.time}
-        onConfirm={(date, time) => setBookingDetails({ ...bookingDetails, date, time })}
-      />
-
-      {/* Auth Prompt Modal */}
-      <Dialog open={showAuthPrompt} onOpenChange={setShowAuthPrompt}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Sign in required</DialogTitle>
-            <DialogDescription>Please sign in to continue with your booking</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <p className="text-muted-foreground">
-              Please sign in or create an account to continue with your booking.
-            </p>
-            <div className="flex flex-col space-y-2">
-              <Button 
-                onClick={() => {
-                  setShowAuthPrompt(false);
-                  navigate("/auth");
-                }}
-              >
-                Sign In / Sign Up
-              </Button>
-              <Button 
-                variant="outline" 
-                onClick={() => setShowAuthPrompt(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ScheduleBookingDialog open={showSchedulingModal} onOpenChange={setShowSchedulingModal} />
 
       <Dialog open={showClearCartConfirm} onOpenChange={setShowClearCartConfirm}>
         <DialogContent className="max-w-sm rounded-2xl border-border/70 p-6 shadow-xl sm:rounded-2xl">

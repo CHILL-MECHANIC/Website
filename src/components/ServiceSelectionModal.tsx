@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Minus, Plus } from "lucide-react";
+import { CalendarIcon, Minus, Plus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { useCart } from "@/contexts/CartContext";
+import ScheduleBookingDialog from "@/components/ScheduleBookingDialog";
 
 interface ServiceOption {
   id: string;
@@ -22,8 +24,6 @@ interface ServiceSelectionModalProps {
   isOpen: boolean;
   onClose: () => void;
   serviceType: string;
-  onContinue: (selectedServices: ServiceOption[]) => void;
-  onAddToCart: (selectedServices: ServiceOption[]) => void;
 }
 
 const serviceOptions: { [key: string]: ServiceOption[] } = {
@@ -217,13 +217,13 @@ export default function ServiceSelectionModal({
   isOpen,
   onClose,
   serviceType,
-  onContinue,
-  onAddToCart,
 }: ServiceSelectionModalProps) {
-  const [selectedServices, setSelectedServices] = useState<ServiceOption[]>([]);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const navigate = useNavigate();
+  const { cartItems, addToCart, updateQuantity, getCartTotal } = useCart();
   
   const options = serviceOptions[serviceType] || [];
+  const quantityOf = (id: string) => cartItems.find(item => item.id === id)?.quantity ?? 0;
 
   const handleOtherServicesClick = () => {
     onClose();
@@ -242,27 +242,21 @@ export default function ServiceSelectionModal({
     navigate(`/services/${category}/gurgaon`);
   };
 
-  // selectedServices holds one entry per unit, so addToCart counts the quantity by itself.
-  const addOne = (service: ServiceOption) => setSelectedServices(prev => [...prev, service]);
-  const removeOne = (id: string) => setSelectedServices(prev => {
-    const i = prev.findIndex(s => s.id === id);
-    return prev.filter((_, index) => index !== i);
-  });
+  const addOne = (service: ServiceOption) => addToCart([service]);
+  const removeOne = (id: string) => updateQuantity(id, quantityOf(id) - 1);
 
-  const totalPrice = selectedServices.reduce((sum, service) => sum + service.price, 0);
-
-  const handleContinue = () => {
-    onContinue(selectedServices);
-    setSelectedServices([]);
+  const openQuickCheckout = () => {
+    onClose();
+    setScheduleOpen(true);
   };
 
-  const handleAddToCart = () => {
-    onAddToCart(selectedServices);
-    setSelectedServices([]);
+  const handleContinue = () => {
     onClose();
+    navigate("/cart");
   };
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
         <DialogHeader>
@@ -272,7 +266,7 @@ export default function ServiceSelectionModal({
         
         <div className="space-y-4 py-4">
           {options.map((service) => {
-            const quantity = selectedServices.filter(s => s.id === service.id).length;
+            const quantity = quantityOf(service.id);
             
             return (
               <div key={service.id} className="border rounded-lg p-4">
@@ -305,6 +299,12 @@ export default function ServiceSelectionModal({
                         </div>
                       )}
                     </div>
+                    {quantity > 0 && (
+                      <Button type="button" variant="outline" size="sm" className="mt-3 w-full" onClick={openQuickCheckout}>
+                        <CalendarIcon className="h-4 w-4" />
+                        Quick Checkout
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -368,11 +368,11 @@ export default function ServiceSelectionModal({
           </div>
         </div>
 
-        {selectedServices.length > 0 && (
+        {cartItems.length > 0 && (
           <div className="border-t pt-4">
             <div className="flex justify-between items-center mb-4">
               <span className="font-medium">Total Amount:</span>
-              <span className="text-xl font-bold text-primary">₹{totalPrice}</span>
+              <span className="text-xl font-bold text-primary">₹{getCartTotal()}</span>
             </div>
           </div>
         )}
@@ -381,18 +381,20 @@ export default function ServiceSelectionModal({
           <Button variant="outline" onClick={onClose} className="flex-1">
             Cancel
           </Button>
-          {selectedServices.length > 0 && (
+          {cartItems.length > 0 && (
             <>
-              <Button onClick={handleAddToCart} variant="secondary" className="flex-1">
-                Add to Cart
-              </Button>
               <Button onClick={handleContinue} className="flex-1">
                 Continue
+              </Button>
+              <Button onClick={openQuickCheckout} variant="secondary" className="flex-1">
+                Quick Checkout
               </Button>
             </>
           )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ScheduleBookingDialog open={scheduleOpen} onOpenChange={setScheduleOpen} />
+    </>
   );
 }

@@ -7,7 +7,6 @@ import ServiceCard from "@/components/ServiceCard";
 import ServiceSelectionModal from "@/components/ServiceSelectionModal";
 import { useCart } from "@/contexts/CartContext";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Phone, Star } from "lucide-react";
 import { SiWhatsapp } from "react-icons/si";
@@ -120,7 +119,6 @@ const Index = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCallDialogOpen, setIsCallDialogOpen] = useState(false);
   const {
-    addToCart,
     getCartItemsCount
   } = useCart();
   const navigate = useNavigate();
@@ -139,26 +137,6 @@ const Index = () => {
   };
   const handleEnquire = (serviceId: string) => {
     navigate(`/services/${serviceId}/gurgaon`);
-  };
-  const handleModalContinue = (selectedServices: any[]) => {
-    if (selectedServices.length > 0) {
-      addToCart(selectedServices);
-      toast({
-        title: "Services added to cart",
-        description: `${selectedServices.length} service(s) added successfully.`
-      });
-      navigate("/cart");
-    }
-    setIsModalOpen(false);
-  };
-  const handleAddToCart = (selectedServices: any[]) => {
-    if (selectedServices.length > 0) {
-      addToCart(selectedServices);
-      toast({
-        title: "Added to cart",
-        description: `${selectedServices.length} service(s) added to your cart.`
-      });
-    }
   };
   return <div className="min-h-screen bg-background">
       <Helmet>
@@ -316,7 +294,7 @@ const Index = () => {
         <SiWhatsapp className="h-6 w-6" />
       </a>
 
-      <ServiceSelectionModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} serviceType={selectedServiceType} onContinue={handleModalContinue} onAddToCart={handleAddToCart} />
+      <ServiceSelectionModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} serviceType={selectedServiceType} />
       
       <Dialog open={isCallDialogOpen} onOpenChange={setIsCallDialogOpen}>
         <DialogContent className="sm:max-w-md">
