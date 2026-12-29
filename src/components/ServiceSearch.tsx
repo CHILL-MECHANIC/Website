@@ -11,7 +11,7 @@ import { catalogueFromDetails, rankServiceSuggestions, shouldFilterSuggestions }
 const CATALOGUE = catalogueFromDetails(serviceDetails);
 
 // Header search over every category and service item. Filtering is local: the
-// default list stays until 4 characters, then ranked catalogue matches replace it.
+// default list stays until 3 characters, then ranked catalogue matches replace it.
 export default function ServiceSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

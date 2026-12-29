@@ -22,6 +22,7 @@ const types = (query: string) => rankServiceSuggestions(query, catalogue).map(gr
 
 assert.equal(shouldFilterSuggestions(''), false);
 assert.equal(shouldFilterSuggestions('ac'), false);
+assert.equal(shouldFilterSuggestions('acs'), true);
 assert.equal(shouldFilterSuggestions('ac s'), true);
 assert.equal(shouldFilterSuggestions('ac se'), true);
 

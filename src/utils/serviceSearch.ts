@@ -27,7 +27,7 @@ export interface RankedCategory {
   services: RankedService[];
 }
 
-const MIN_FILTER_LENGTH = 4;
+const MIN_FILTER_LENGTH = 3;
 
 // Everyday names for categories that already exist in the catalogue.
 const CATEGORY_SYNONYMS: Record<string, string[]> = {
