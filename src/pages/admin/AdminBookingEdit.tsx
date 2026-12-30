@@ -279,7 +279,7 @@ export default function AdminBookingEdit() {
     }
     if (values.status === 'cancelled' && !window.confirm('Cancel this booking? A cancelled booking cannot be edited again.')) return false;
     if (values.payment_status === 'paid' && initial?.payment_status !== 'paid' && collectedVia !== 'cash' && collectedVia !== 'upi') {
-      toast({ title: 'Select Cash or UPI', description: 'Choose how the payment was collected before marking this booking Paid.', variant: 'destructive' });
+      toast({ title: 'Select Cash or Online', description: 'Choose how the payment was collected before marking this booking Paid.', variant: 'destructive' });
       return false;
     }
     if (values.status === 'completed' && initial?.status !== 'completed') {
@@ -619,7 +619,7 @@ export default function AdminBookingEdit() {
         <AlertDialogContent className="max-w-sm">
           <AlertDialogHeader>
             <AlertDialogTitle>How was this paid?</AlertDialogTitle>
-            <AlertDialogDescription>Select Cash or UPI to mark this booking Paid.</AlertDialogDescription>
+            <AlertDialogDescription>Select Cash or Online to mark this booking Paid.</AlertDialogDescription>
           </AlertDialogHeader>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => {
@@ -634,7 +634,7 @@ export default function AdminBookingEdit() {
               setValue('payment_status', 'paid', { shouldDirty: true });
               setCollectOpen(false);
             }}>
-              <Smartphone className="mr-2 h-4 w-4" /> UPI
+              <Smartphone className="mr-2 h-4 w-4" /> Online
             </Button>
           </div>
           <AlertDialogFooter>

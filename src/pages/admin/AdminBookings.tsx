@@ -64,7 +64,7 @@ interface Booking {
 
 const COLLECT_METHODS = {
   cash: { label: 'Cash', Icon: Banknote },
-  upi: { label: 'UPI', Icon: Smartphone },
+  upi: { label: 'Online', Icon: Smartphone },
 } as const;
 type CollectMethod = keyof typeof COLLECT_METHODS;
 
@@ -1359,12 +1359,12 @@ Happy Appliances, Happier Homes`,
                 </div>
                 {closePaymentStatus === 'paid' && (
                   <div className="space-y-2">
-                    <Label>Cash/UPI</Label>
+                    <Label>Cash/Online</Label>
                     <Select value={closePaymentVia || undefined} onValueChange={setClosePaymentVia}>
-                      <SelectTrigger aria-label="Cash or UPI"><SelectValue placeholder="Select Cash or UPI" /></SelectTrigger>
+                      <SelectTrigger aria-label="Cash or Online"><SelectValue placeholder="Select Cash or Online" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="cash">Cash</SelectItem>
-                        <SelectItem value="upi">UPI</SelectItem>
+                        <SelectItem value="upi">Online</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

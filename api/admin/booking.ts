@@ -169,7 +169,7 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
 
   const collectedVia = input.collected_via || before.collected_via || null;
   if (input.payment_status === 'paid' && before.payment_status !== 'paid' && collectedVia !== 'cash' && collectedVia !== 'upi') {
-    return res.status(400).json({ success: false, message: 'Select Cash or UPI before marking this booking Paid.' });
+    return res.status(400).json({ success: false, message: 'Select Cash or Online before marking this booking Paid.' });
   }
   if (input.status === 'completed' && before.status !== 'completed') {
     const methodSaved = collectedVia === 'cash' || collectedVia === 'upi' || before.payment_status === 'paid';
