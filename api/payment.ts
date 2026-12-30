@@ -143,7 +143,8 @@ export const settleOrderFromRazorpay = async (
   if (row?.booking_id) {
     const { error } = await supabase
       .from('bookings')
-      .update({ payment_status: 'paid' })
+      // 'upi' is shown as Online. collected_amount stays unset: the bill would add it on top of the payment row.
+      .update({ payment_status: 'paid', collected_via: 'upi' })
       .eq('id', row.booking_id)
       .in('payment_status', ['pending', 'failed']);
     if (error) throw new Error(`Could not mark booking ${row.booking_id} paid: ${error.message}`);
@@ -665,7 +666,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (payment.booking_id) {
           const { data: flipped, error: bookingError } = await supabase
             .from('bookings')
-            .update({ payment_status: 'paid' })
+            .update({ payment_status: 'paid', collected_via: 'upi' })
             .eq('id', payment.booking_id)
             .in('payment_status', ['pending', 'failed'])
             .select('id');

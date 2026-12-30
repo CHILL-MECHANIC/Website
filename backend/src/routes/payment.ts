@@ -274,7 +274,8 @@ router.post('/verify', asyncHandler(async (req: Request, res: Response) => {
     await supabase
       .from('bookings')
       .update({ 
-        payment_status: 'paid'
+        payment_status: 'paid',
+        collected_via: 'upi'
       })
       .eq('id', payment.booking_id);
   }

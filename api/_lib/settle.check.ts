@@ -28,6 +28,7 @@ let db = fakeSupabase('b1');
 assert.equal(await settleOrderFromRazorpay(db as any, 'order_1', rzp([{ id: 'pay_1', status: 'captured', created_at: 1700000000 }])), true);
 assert.deepEqual(db.writes.map((w) => [w.table, w.values.status ?? w.values.payment_status]), [['payments', 'paid'], ['bookings', 'paid']]);
 assert.equal(db.writes[0].values.razorpay_payment_id, 'pay_1');
+assert.deepEqual(db.writes[1].values, { payment_status: 'paid', collected_via: 'upi' });
 assert.deepEqual(db.writes[1].where, { id: 'b1', payment_status: ['pending', 'failed'] }); // never overwrites refunded
 
 // Not paid (failed / still open): nothing is written.
