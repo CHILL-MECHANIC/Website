@@ -34,7 +34,7 @@ import {
 import {
   Loader2, RefreshCw, UserPlus, Bell, Search,
   Calendar, Clock, IndianRupee, Phone,
-  CheckCircle, XCircle, Play, AlertCircle, Plus, CheckSquare, RotateCcw, Shield, Pencil, Banknote, Smartphone
+  CheckCircle, XCircle, Play, AlertCircle, Plus, CheckSquare, RotateCcw, Shield, Pencil, Banknote, Smartphone, Globe
 } from 'lucide-react';
 
 interface Booking {
@@ -58,6 +58,7 @@ interface Booking {
   service_address: string | null;
   is_recomplaint?: boolean;
   created_by_admin?: boolean;
+  created_via?: 'admin' | 'website' | 'mobile' | null;
   collected_via?: 'cash' | 'upi' | null;
 }
 
@@ -111,7 +112,14 @@ interface BookingWithDetails extends Booking {
 
 type StatusFilter = 'all' | 'active' | 'pending' | 'assigned' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
 const ACTIVE_BOOKING_STATUSES = ['pending', 'assigned', 'accepted'];
-type SourceFilter = 'all' | 'admin' | 'customer';
+type SourceFilter = 'all' | 'admin' | 'website' | 'mobile' | 'customer';
+
+const bookingSource = (booking: { created_by_admin?: boolean; created_via?: string | null }) => {
+  if (booking.created_by_admin || booking.created_via === 'admin') return 'admin';
+  if (booking.created_via === 'website') return 'website';
+  if (booking.created_via === 'mobile') return 'mobile';
+  return null;
+};
 
 // Booking flows await the SMS call before clearing their loading state, so a stalled
 // request must reject rather than hang the modal open forever.
@@ -273,6 +281,8 @@ export default function AdminBookings() {
         else if (statusFilter === 'in_progress') query = query.in('status', ['accepted', 'in_progress']);
         else if (statusFilter !== 'all') query = query.eq('status', statusFilter);
         if (sourceFilter === 'admin') query = query.eq('created_by_admin', true);
+        else if (sourceFilter === 'website') query = query.eq('created_via', 'website');
+        else if (sourceFilter === 'mobile') query = query.eq('created_via', 'mobile');
         else if (sourceFilter === 'customer') query = query.not('created_by_admin', 'is', true);
         if (dateFilter) query = query.eq('booking_date', dateFilter);
         return orFilter ? query.or(orFilter) : query;
@@ -685,7 +695,8 @@ export default function AdminBookings() {
         special_instructions: newBooking.specialInstructions || null,
         technician_id: newBooking.technicianId || null,
         service_address: serviceAddress,
-        created_by_admin: true
+        created_by_admin: true,
+        created_via: 'admin'
       };
 
       // Set assigned_at timestamp if technician is selected
@@ -693,11 +704,20 @@ export default function AdminBookings() {
         bookingPayload.assigned_at = new Date().toISOString();
       }
 
-      const { data: booking, error: bookingError } = await supabase
+      let { data: booking, error: bookingError } = await supabase
         .from('bookings')
         .insert(bookingPayload)
         .select()
         .single();
+
+      if (bookingError && /created_via/i.test(bookingError.message || '')) {
+        const { created_via, ...withoutSource } = bookingPayload;
+        ({ data: booking, error: bookingError } = await supabase
+          .from('bookings')
+          .insert(withoutSource)
+          .select()
+          .single());
+      }
 
       if (bookingError) throw bookingError;
 
@@ -1244,6 +1264,8 @@ Happy Appliances, Happier Homes`,
             <SelectContent>
               <SelectItem value="all">All Sources</SelectItem>
               <SelectItem value="admin">Admin Created</SelectItem>
+              <SelectItem value="website">Website</SelectItem>
+              <SelectItem value="mobile">Mobile App</SelectItem>
               <SelectItem value="customer">Customer Created</SelectItem>
             </SelectContent>
           </Select>
@@ -1387,21 +1409,30 @@ Happy Appliances, Happier Homes`,
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-medium">{booking.customer?.full_name || 'Unknown'}</p>
-                          {booking.created_by_admin && (
-                            <TooltipProvider>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Badge className="bg-purple-100 text-purple-800 border-purple-300 flex items-center gap-1 px-1.5 py-0">
-                                    <Shield className="w-3 h-3" />
-                                    Admin
-                                  </Badge>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <p>Booking created by admin</p>
-                                </TooltipContent>
-                              </Tooltip>
-                            </TooltipProvider>
-                          )}
+                          {(() => {
+                            const source = bookingSource(booking);
+                            if (!source) return null;
+                            const badge = source === 'admin'
+                              ? { label: 'Admin', tip: 'Booking created by admin', className: 'bg-purple-100 text-purple-800 border-purple-300', Icon: Shield }
+                              : source === 'website'
+                                ? { label: 'Website', tip: 'Booking created from the website', className: 'bg-sky-100 text-sky-800 border-sky-300', Icon: Globe }
+                                : { label: 'Mobile App', tip: 'Booking created from the mobile app', className: 'bg-emerald-100 text-emerald-800 border-emerald-300', Icon: Smartphone };
+                            return (
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Badge className={`${badge.className} flex items-center gap-1 px-1.5 py-0`}>
+                                      <badge.Icon className="w-3 h-3" />
+                                      {badge.label}
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>{badge.tip}</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            );
+                          })()}
                         </div>
                         <p className="text-sm text-gray-500 flex items-center gap-1">
                           <Phone className="w-3 h-3" />

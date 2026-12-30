@@ -385,7 +385,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       status: 'pending',
       payment_status: 'pending',
       created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
+      // Website checkout sends createdVia: 'website'. Any other create on this API is the mobile app.
+      created_via: body.createdVia === 'website' || body.created_via === 'website' ? 'website' : 'mobile'
     };
 
     // Avoid logging PII in production
@@ -395,11 +397,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.log('[Booking] Creating booking for user:', userId);
     }
 
-    const { data: booking, error: bookingError } = await supabase
+    let { data: booking, error: bookingError } = await supabase
       .from('bookings')
       .insert(bookingData)
       .select()
       .single();
+
+    // Keep booking creation working until created_via is added in Supabase.
+    if (bookingError && /created_via/i.test(bookingError.message || '')) {
+      const { created_via, ...withoutSource } = bookingData;
+      ({ data: booking, error: bookingError } = await supabase
+        .from('bookings')
+        .insert(withoutSource)
+        .select()
+        .single());
+    }
 
     if (bookingError) {
       console.error('[Booking] Create error:', bookingError.message);

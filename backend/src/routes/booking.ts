@@ -80,22 +80,34 @@ router.post('/create', asyncHandler(async (req: Request, res: Response) => {
   const effectiveFinalAmount = isAdmin ? (finalAmount - (serviceTax || 0)) : finalAmount;
 
   // Create booking record
-  const { data: booking, error: bookingError } = await supabase
+  const bookingPayload = {
+    user_id: userId,
+    booking_date: bookingDate,
+    booking_time: bookingTime,
+    total_amount: totalAmount,
+    service_tax: effectiveServiceTax,
+    final_amount: effectiveFinalAmount,
+    status: 'pending',
+    payment_status: paymentStatus,
+    special_instructions: specialInstructions || null,
+    service_address: serviceAddress || null,
+    created_via: req.body?.createdVia === 'website' || req.body?.created_via === 'website' ? 'website' : 'mobile'
+  };
+
+  let { data: booking, error: bookingError } = await supabase
     .from('bookings')
-    .insert({
-      user_id: userId,
-      booking_date: bookingDate,
-      booking_time: bookingTime,
-      total_amount: totalAmount,
-      service_tax: effectiveServiceTax,
-      final_amount: effectiveFinalAmount,
-      status: 'pending',
-      payment_status: paymentStatus,
-      special_instructions: specialInstructions || null,
-      service_address: serviceAddress || null
-    })
+    .insert(bookingPayload)
     .select()
     .single();
+
+  if (bookingError && /created_via/i.test(bookingError.message || '')) {
+    const { created_via, ...withoutSource } = bookingPayload;
+    ({ data: booking, error: bookingError } = await supabase
+      .from('bookings')
+      .insert(withoutSource)
+      .select()
+      .single());
+  }
 
   if (bookingError) {
     console.error('Booking error:', bookingError);

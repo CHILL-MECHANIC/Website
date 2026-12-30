@@ -71,7 +71,7 @@ export async function createBooking(params: CreateBookingParams): Promise<Bookin
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`,
     },
-    body: JSON.stringify(params),
+    body: JSON.stringify({ ...params, createdVia: 'website' }),
   });
 
   if (!response.ok) {
