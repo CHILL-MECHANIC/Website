@@ -4,6 +4,23 @@ import { verifySession } from '../services/sessionService';
 
 const router = Router();
 
+// Same rule as api/admin/check.ts. A failed lookup only withholds Analytics.
+const canViewAnalytics = async (userId: string): Promise<boolean> => {
+  try {
+    const { data, error } = await (supabase as any)
+      .from('admin_permissions')
+      .select('permission')
+      .eq('user_id', userId)
+      .eq('permission', 'analytics')
+      .maybeSingle();
+    if (error) console.error('[Admin Check] Permission lookup failed:', error.message);
+    return !error && !!data;
+  } catch (error) {
+    console.error('[Admin Check] Permission lookup error:', error);
+    return false;
+  }
+};
+
 /**
  * Check if user is admin
  * GET /api/admin/check
@@ -44,7 +61,7 @@ router.get('/check', async (req: Request, res: Response) => {
       
       if (roleData) {
         console.log('[Admin Check] User is admin:', userId);
-        return res.json({ success: true, isAdmin: true, userId });
+        return res.json({ success: true, isAdmin: true, userId, canViewAnalytics: await canViewAnalytics(userId) });
       }
     } catch (roleError) {
       console.error('[Admin Check] Role lookup error:', roleError);
@@ -57,7 +74,7 @@ router.get('/check', async (req: Request, res: Response) => {
       
       if (hasRole === true) {
         console.log('[Admin Check] User is admin (via RPC):', userId);
-        return res.json({ success: true, isAdmin: true, userId });
+        return res.json({ success: true, isAdmin: true, userId, canViewAnalytics: await canViewAnalytics(userId) });
       }
     } catch {
       // Ignore RPC errors - function may not exist

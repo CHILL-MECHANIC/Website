@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 
 const COLORS = {
   revenue: "hsl(var(--primary))",
@@ -81,15 +81,18 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
 }
 
 const analyticsCache = new Map<string, { at: number; data: any }>();
+const ACCESS_DENIED = "ANALYTICS_ACCESS_DENIED";
 
 async function fetchAnalytics(params: URLSearchParams) {
-  const key = params.toString();
+  // Keyed by session so another admin signing in on the same tab never sees cached figures.
+  const key = `${localStorage.getItem("auth_token") || ""}|${params}`;
   const cached = analyticsCache.get(key);
   if (cached && Date.now() - cached.at < 60000) return cached.data;
   const res = await fetch(`/api/admin/analytics?${params}`, {
     headers: { Authorization: `Bearer ${localStorage.getItem("auth_token") || ""}` },
   });
   const data = await res.json().catch(() => ({}));
+  if (data.code === ACCESS_DENIED) throw new Error(ACCESS_DENIED);
   if (!res.ok || !data.success) throw new Error(data.message || "Could not load analytics");
   analyticsCache.set(key, { at: Date.now(), data });
   return data;
@@ -144,7 +147,7 @@ function Kpi({ label, value, hint, change }: { label: string; value: string; hin
 }
 
 export default function AdminAnalytics() {
-  const { isAdmin, loading } = useAdmin();
+  const { isAdmin, canViewAnalytics, loading } = useAdmin();
   const navigate = useNavigate();
   const [preset, setPreset] = useState("12m");
   const [customFrom, setCustomFrom] = useState("");
@@ -179,7 +182,7 @@ export default function AdminAnalytics() {
     return q;
   }, [preset, customFrom, customTo, technicianId, serviceType, status, trend]);
 
-  const ready = isAdmin && (preset !== "custom" || (!!customFrom && !!customTo));
+  const ready = isAdmin && canViewAnalytics && (preset !== "custom" || (!!customFrom && !!customTo));
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loadedKey, setLoadedKey] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -242,6 +245,25 @@ export default function AdminAnalytics() {
 
   if (loading) return <AnalyticsLoader />;
   if (!isAdmin) return null;
+
+  if (!canViewAnalytics || loadError === ACCESS_DENIED) {
+    return (
+      <div className="min-h-screen flex bg-background">
+        <AdminSidebar />
+        <main className="min-w-0 flex-1 flex items-center justify-center p-4 pb-20 lg:pb-4">
+          <Card className="w-full max-w-md">
+            <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
+              <div className="mb-1 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+                <Lock className="h-6 w-6 text-muted-foreground" />
+              </div>
+              <h1 className="text-xl font-semibold tracking-tight">You don't have access to this tab.</h1>
+              <p className="text-sm text-muted-foreground">Please request admin for access.</p>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-background">

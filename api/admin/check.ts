@@ -68,6 +68,23 @@ const verifyAuthToken = (authHeader: string | undefined): TokenVerifyResult => {
   }
 };
 
+// Never throws: a failed lookup only withholds Analytics and leaves admin access as it is.
+const canViewAnalytics = async (supabase: SupabaseClient, userId: string): Promise<boolean> => {
+  try {
+    const { data, error } = await supabase
+      .from('admin_permissions')
+      .select('permission')
+      .eq('user_id', userId)
+      .eq('permission', 'analytics')
+      .maybeSingle();
+    if (error) console.error('[Admin Check] Permission lookup failed:', error.message);
+    return !error && !!data;
+  } catch (error) {
+    console.error('[Admin Check] Permission lookup error:', error);
+    return false;
+  }
+};
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -101,7 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.log('[Admin Check] Role lookup result:', { userId: user.id, roleData, error: roleError?.message });
       
       if (roleData) {
-        return res.status(200).json({ success: true, isAdmin: true, userId: user.id });
+        return res.status(200).json({ success: true, isAdmin: true, userId: user.id, canViewAnalytics: await canViewAnalytics(supabase, user.id) });
       }
     } catch (roleError) {
       console.error('[Admin Check] Role lookup error:', roleError);
@@ -113,7 +130,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .rpc('has_role', { _user_id: user.id, _role: 'admin' });
       
       if (hasRole === true) {
-        return res.status(200).json({ success: true, isAdmin: true, userId: user.id });
+        return res.status(200).json({ success: true, isAdmin: true, userId: user.id, canViewAnalytics: await canViewAnalytics(supabase, user.id) });
       }
     } catch {
       // Ignore RPC errors - function may not exist

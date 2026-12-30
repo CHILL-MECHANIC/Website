@@ -30,6 +30,7 @@ const getApiBaseUrl = (): string => {
 export function useAdmin() {
   const { profile, loading: authLoading } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canViewAnalytics, setCanViewAnalytics] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -68,6 +69,8 @@ export function useAdmin() {
         
         console.log('[useAdmin] Admin check response:', { userId: profile.id, isAdmin: data.isAdmin, success: data.success });
         
+        setCanViewAnalytics(!!data.success && data.isAdmin === true && data.canViewAnalytics === true);
+
         if (data.success) {
           setIsAdmin(data.isAdmin === true);
         } else {
@@ -85,5 +88,5 @@ export function useAdmin() {
   }, [profile, authLoading]);
 
   // Still loading if auth is loading
-  return { isAdmin, loading: loading || authLoading };
+  return { isAdmin, canViewAnalytics: isAdmin && canViewAnalytics, loading: loading || authLoading };
 }

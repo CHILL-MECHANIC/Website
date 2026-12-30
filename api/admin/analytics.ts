@@ -34,6 +34,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { data: role } = await supabase.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').maybeSingle();
   if (!role) return res.status(403).json({ success: false, message: 'Admin access required' });
 
+  // Analytics is limited to admins granted the permission. A failed lookup denies access.
+  const { data: permission, error: permissionError } = await supabase
+    .from('admin_permissions').select('permission').eq('user_id', userId).eq('permission', 'analytics').maybeSingle();
+  if (permissionError) console.error('[Analytics] Permission lookup failed:', permissionError.message);
+  if (permissionError || !permission) {
+    return res.status(403).json({ success: false, code: 'ANALYTICS_ACCESS_DENIED', message: "You don't have access to this tab. Please request admin for access." });
+  }
+
   try {
     const preset = String(req.query.preset || '12m');
     const range = resolveRange(preset, String(req.query.from || ''), String(req.query.to || ''));
