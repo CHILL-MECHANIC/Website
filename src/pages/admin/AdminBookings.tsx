@@ -1043,11 +1043,10 @@ Happy Appliances, Happier Homes`,
     setClosePaymentBusy(true);
     try {
       const { bill } = await adminApi<{ bill: { balanceDue: number } }>('bill', { query: { bookingId: booking.id } });
-      const collectedAmount = bill.balanceDue > 0
-        ? bill.balanceDue
-        : ((booking as BookingWithDetails & { collected_amount?: number | null }).collected_amount ?? booking.final_amount);
+      // Only money still due is collected here. A booking already paid online has nothing due, so
+      // collected_amount stays empty: the bill already counts that payment, and saving the total would count it twice.
       const { data, error } = await (supabase as unknown as SupabaseClient).from('bookings')
-        .update({ payment_status: 'paid', collected_via: via, collected_amount: collectedAmount, updated_at: new Date().toISOString() })
+        .update({ payment_status: 'paid', collected_via: via, ...(bill.balanceDue > 0 ? { collected_amount: bill.balanceDue } : {}), updated_at: new Date().toISOString() })
         .eq('id', booking.id).select('id');
       if (error) throw error;
       if (!data?.length) throw new Error('The booking was not updated.');

@@ -505,7 +505,9 @@ export default function AdminBookingEdit() {
                         <Label className="mb-2 block">Payment</Label>
                         <Select value={v.payment_status} onValueChange={s => {
                           if (s === 'paid' && v.payment_status !== 'paid') {
-                            setCollectOpen(true);
+                            // Online payments already store the mode, so only ask when it is missing.
+                            if (collectedVia === 'cash' || collectedVia === 'upi') setValue('payment_status', 'paid', { shouldDirty: true });
+                            else setCollectOpen(true);
                             return;
                           }
                           setValue('payment_status', s as FormValues['payment_status'], { shouldDirty: true });
