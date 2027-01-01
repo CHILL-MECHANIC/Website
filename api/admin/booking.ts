@@ -280,7 +280,10 @@ async function handleUpdate(req: VercelRequest, res: VercelResponse) {
       .from('profiles').update(customerPatch).eq('user_id', before.user_id).select('user_id');
     if (profileError || !updated?.length) {
       console.error('[Admin edit] profile update failed:', profileError?.message || 'no profile row');
-      warning = 'The booking was saved, but the customer name or alternate number was not.';
+      return res.status(500).json({
+        success: false,
+        message: `The booking was saved, but the customer name or alternate number was not. ${profileError?.message || 'No customer profile was updated.'}`,
+      });
     }
   }
 
