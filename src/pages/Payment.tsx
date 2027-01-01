@@ -18,6 +18,7 @@ interface BookingData {
   date: string;
   time: string;
   instructions: string;
+  customerName?: string;
   serviceAddress?: string;
 }
 
@@ -57,6 +58,7 @@ export default function Payment() {
       serviceTax: 0,
       finalAmount: total,
       specialInstructions: bookingData.instructions || '',
+      customerName: bookingData.customerName || profile?.fullName || '',
       serviceAddress: bookingData.serviceAddress || '',
       couponCode: couponCode || undefined,
       paymentMode: isPayLater ? 'pay_later' : 'pay_now',
@@ -290,6 +292,12 @@ export default function Payment() {
                       <p className="text-sm text-muted-foreground">Time</p>
                       <p className="font-medium">{bookingData.time}</p>
                     </div>
+                    {(bookingData.customerName || profile?.fullName) && (
+                      <div className="col-span-2">
+                        <p className="text-sm text-muted-foreground">Name</p>
+                        <p className="font-medium">{bookingData.customerName || profile?.fullName}</p>
+                      </div>
+                    )}
                     {bookingData.serviceAddress && (
                       <div className="col-span-2">
                         <p className="text-sm text-muted-foreground flex items-center gap-1">

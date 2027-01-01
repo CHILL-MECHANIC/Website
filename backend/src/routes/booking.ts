@@ -168,6 +168,16 @@ router.post('/create', asyncHandler(async (req: Request, res: Response) => {
 
   console.log('Booking items created successfully:', insertedItems?.length || 0);
 
+  // Keep the dashboard name in sync when the website sends the name entered on the schedule popup.
+  const sentName = [req.body?.customerName, req.body?.customer_name, req.body?.fullName, req.body?.full_name, req.body?.name]
+    .find((n) => typeof n === 'string' && n.trim());
+  if (sentName) {
+    await supabase.from('profiles')
+      .update({ full_name: String(sentName).trim(), is_profile_complete: true })
+      .eq('user_id', userId)
+      .or('full_name.is.null,full_name.eq.');
+  }
+
   // ===== SEND BOOKING CONFIRMATION SMS =====
   try {
     console.log('[SMS] Starting booking confirmation SMS...');

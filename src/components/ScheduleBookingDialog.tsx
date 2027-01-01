@@ -41,6 +41,17 @@ interface ManualAddress {
 export const hasUsableProfileAddress = (p: ProfileAddress | null): boolean =>
   !!(p?.address || p?.pincode);
 
+const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ");
+
+export const validateCustomerName = (value: string): string => {
+  const name = normalizeName(value);
+  if (!name) return "Please enter your first name";
+  if (name.length > 100) return "Name must be 100 characters or less";
+  // First name is required. A last name is optional, so "Rahul" is enough.
+  if (!/^[\p{L}][\p{L} .'-]*$/u.test(name)) return "Name can only contain letters, spaces, dots, apostrophes and hyphens";
+  return "";
+};
+
 export const buildServiceAddress = (
   usingProfile: boolean,
   profileAddress: ProfileAddress | null,
@@ -70,13 +81,17 @@ interface ScheduleBookingDialogProps {
 
 export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBookingDialogProps) {
   const navigate = useNavigate();
-  const { profile, isAuthenticated } = useAuth();
+  const { profile, isAuthenticated, refreshProfile } = useAuth();
 
   const [bookingDetails, setBookingDetails] = useState({
     date: null as Date | null,
     time: "",
     instructions: ""
   });
+  const [customerName, setCustomerName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [nameSaveError, setNameSaveError] = useState("");
   const [useProfileAddress, setUseProfileAddress] = useState(true);
   const [serviceAddress, setServiceAddress] = useState({
     flatNo: "",
@@ -108,6 +123,13 @@ export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBo
 
   const hasProfileAddress = hasUsableProfileAddress(profileAddress);
   const usingProfile = useProfileAddress && hasProfileAddress;
+  const nameError = validateCustomerName(customerName);
+
+  const applyProfileName = (fullName?: string | null) => {
+    const saved = normalizeName(fullName || "");
+    if (!saved) return;
+    setCustomerName(prev => prev.trim() ? prev : saved);
+  };
 
   useEffect(() => {
     const fetchProfileAddress = async () => {
@@ -128,6 +150,7 @@ export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBo
         if (response.ok) {
           const result = await response.json();
           if (result.success && result.profile) {
+            applyProfileName(result.profile.fullName);
             setProfileAddress({
               address: result.profile.addressLine1 || "",
               city: result.profile.city || "",
@@ -144,7 +167,33 @@ export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBo
     fetchProfileAddress();
   }, [isAuthenticated]);
 
-  const handleScheduleBooking = () => {
+  useEffect(() => {
+    applyProfileName(profile?.fullName);
+  }, [profile?.fullName]);
+
+  const saveCustomerName = async (name: string) => {
+    const token = localStorage.getItem("auth_token");
+    if (!token) throw new Error("Please sign in to continue with your booking.");
+    const response = await fetch(`${getApiBaseUrl()}/api/profile`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ fullName: name })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "Could not save your name. Please try again.");
+    }
+    await refreshProfile();
+  };
+
+  const handleScheduleBooking = async () => {
+    setNameTouched(true);
+    setNameSaveError("");
+    if (nameError) return;
+
     if (!bookingDetails.date || !bookingDetails.time || isBookingSlotUnavailable(bookingDetails.date, bookingDetails.time)) {
       return;
     }
@@ -161,12 +210,26 @@ export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBo
       }
     }
 
+    const name = normalizeName(customerName);
+    if (name !== normalizeName(profile.fullName || "")) {
+      setSavingName(true);
+      try {
+        await saveCustomerName(name);
+      } catch (error) {
+        setNameSaveError(error instanceof Error ? error.message : "Could not save your name. Please try again.");
+        return;
+      } finally {
+        setSavingName(false);
+      }
+    }
+
     navigate("/payment", {
       state: {
         bookingData: {
           date: format(bookingDetails.date, "yyyy-MM-dd"),
           time: bookingDetails.time,
           instructions: bookingDetails.instructions,
+          customerName: name,
           serviceAddress: buildServiceAddress(usingProfile, profileAddress, serviceAddress)
         }
       }
@@ -193,6 +256,31 @@ export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBo
                   ? `${format(bookingDetails.date, "EEE, d MMM")} · ${getBookingTimeLabel(bookingDetails.time)}`
                   : "Select Slot"}
               </Button>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t">
+              <Label htmlFor="booking-customer-name">Name *</Label>
+              <Input
+                id="booking-customer-name"
+                autoComplete="given-name"
+                placeholder="Enter your first name"
+                value={customerName}
+                aria-invalid={!!((nameTouched && nameError) || nameSaveError)}
+                aria-describedby={(nameTouched && nameError) || nameSaveError ? "booking-customer-name-error" : undefined}
+                onChange={(e) => {
+                  setCustomerName(e.target.value);
+                  setNameSaveError("");
+                }}
+                onBlur={() => {
+                  setNameTouched(true);
+                  setCustomerName(normalizeName(customerName));
+                }}
+              />
+              {((nameTouched && nameError) || nameSaveError) && (
+                <p id="booking-customer-name-error" role="alert" className="text-xs text-red-600">
+                  {nameSaveError || nameError}
+                </p>
+              )}
             </div>
 
             <div className="space-y-3 pt-2 border-t">
@@ -315,13 +403,14 @@ export default function ScheduleBookingDialog({ open, onOpenChange }: ScheduleBo
                 className="flex-1"
                 onClick={handleScheduleBooking}
                 disabled={
+                  savingName ||
                   !bookingDetails.date ||
                   !bookingDetails.time ||
                   isBookingSlotUnavailable(bookingDetails.date, bookingDetails.time) ||
                   (!usingProfile && (!serviceAddress.streetArea || !serviceAddress.pincode))
                 }
               >
-                Continue
+                {savingName ? "Saving..." : "Continue"}
               </Button>
               <Button
                 variant="outline"

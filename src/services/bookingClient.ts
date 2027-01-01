@@ -30,6 +30,7 @@ export interface CreateBookingParams {
   serviceTax: number;
   finalAmount: number;
   specialInstructions?: string;
+  customerName?: string;
   serviceAddress?: string;
   paymentMode: 'pay_now' | 'pay_later';
   couponCode?: string; // a claim only; the server works out the discount
