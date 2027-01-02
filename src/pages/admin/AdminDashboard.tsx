@@ -38,7 +38,6 @@ export default function AdminDashboard() {
   const [newBookingAlert, setNewBookingAlert] = useState(false);
   const [paymentAlert, setPaymentAlert] = useState(false);
   const [techniciansCount, setTechniciansCount] = useState(0);
-  const [totalRevenue, setTotalRevenue] = useState(0);
 
   useEffect(() => {
     if (!loading && !isAdmin) {
@@ -51,12 +50,11 @@ export default function AdminDashboard() {
       fetchBookings();
       fetchRatings();
       fetchTechniciansCount();
-      fetchRevenue();
 
       // Real-time subscription for bookings and payments
       // Realtime: a burst of booking/payment events becomes one reload, 1.5 s after the last one.
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const refreshSoon = () => { clearTimeout(timer); timer = setTimeout(() => { fetchBookings(); fetchRevenue(); }, 1500); };
+      const refreshSoon = () => { clearTimeout(timer); timer = setTimeout(() => { fetchBookings(); }, 1500); };
 
       const channel = supabase
         .channel('dashboard-realtime')
@@ -218,23 +216,10 @@ export default function AdminDashboard() {
     }
   };
 
-  const fetchRevenue = async () => {
-    const { data, error } = await supabase
-      .from("bookings")
-      .select("final_amount")
-      .eq("payment_status", "paid");
-
-    if (!error && data) {
-      const total = data.reduce((sum, b) => sum + (b.final_amount || 0), 0);
-      setTotalRevenue(total);
-    }
-  };
-
   const refreshData = () => {
     fetchBookings();
     fetchRatings();
     fetchTechniciansCount();
-    fetchRevenue();
     setNewBookingAlert(false);
     setPaymentAlert(false);
   };
@@ -265,6 +250,10 @@ export default function AdminDashboard() {
       )
     );
   });
+  // Same 15 rows as the table. Search only hides rows; it does not change this total.
+  const totalRevenue = bookings
+    .filter((b) => b.payment_status === "paid")
+    .reduce((sum, b) => sum + (Number(b.final_amount) || 0), 0);
 
   if (loading) {
     return (
@@ -378,7 +367,7 @@ export default function AdminDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl sm:text-3xl font-semibold tabular-nums">₹{totalRevenue.toLocaleString('en-IN')}</div>
-                <p className="text-xs text-muted-foreground mt-1">From paid bookings</p>
+                <p className="text-xs text-muted-foreground mt-1">Paid among recent bookings</p>
               </CardContent>
             </Card>
           </div>
@@ -404,7 +393,7 @@ export default function AdminDashboard() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Booking ID</TableHead>
+                    <TableHead className="w-12">#</TableHead>
                     <TableHead>Customer</TableHead>
                     <TableHead>Service</TableHead>
                     <TableHead>Date</TableHead>
@@ -415,10 +404,10 @@ export default function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredBookings.map((booking) => (
+                  {filteredBookings.map((booking, index) => (
                     <TableRow key={booking.id}>
-                      <TableCell className="font-mono text-sm">
-                        {booking.id.substring(0, 8)}...
+                      <TableCell className="tabular-nums text-sm text-muted-foreground">
+                        {index + 1}
                       </TableCell>
                       <TableCell>{booking.profiles?.full_name || "N/A"}</TableCell>
                       <TableCell>
